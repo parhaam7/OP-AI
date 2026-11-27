@@ -308,7 +308,7 @@ export const Shell: React.FC<{ children: React.ReactNode }> = ({ children }) => 
       {/* Bottom Account, Standalone HTML Export & Quiet v1.2 Release Marker */}
       <div className="space-y-1 border-t border-[var(--m3-outline-subtle)]/75 p-3">
         <a
-          href="/on-premise-ai-redesign.html"
+          href={`${import.meta.env.BASE_URL}on-premise-ai-redesign.html`}
           download="on-premise-ai-redesign.html"
           className="flex h-10 w-full items-center gap-3 rounded-full px-4 text-xs font-medium text-[var(--m3-text-secondary)] hover:bg-[var(--m3-surface-container)] hover:text-[var(--m3-text)]"
         >
