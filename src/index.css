@@ -1,0 +1,367 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ==========================================================================
+   Google Material Design 3 (Latest M3 / Expressive) — Release v1.2
+   Complete 5-Level Surface Container System, Dynamic Tonal Roles,
+   Elevation Tokens, State Layers & Expressive Typography
+   ========================================================================== */
+:root {
+  color-scheme: light;
+  --font-display: 'Outfit', 'Plus Jakarta Sans', system-ui, sans-serif;
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-fa: 'Vazirmatn', 'Plus Jakarta Sans', Tahoma, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* M3 Surface Hierarchy (Light — Blue-Tinted Neutral Tonal Palette) */
+  --m3-bg: #F4F6FC;
+  --m3-surface-dim: #D9DCE6;
+  --m3-surface: #FFFFFF; /* surface-container-lowest for elevated clarity cards */
+  --m3-surface-low: #EFF2FA; /* surface-container-low (rail / tonal insets) */
+  --m3-surface-container: #E7ECF7; /* surface-container (grouped tonal controls) */
+  --m3-surface-high: #DFE5F3; /* surface-container-high (inputs, dialogs, hover) */
+  --m3-surface-highest: #D6DDEE; /* surface-container-highest (tracks, switches) */
+
+  /* M3 Outlines */
+  --m3-outline: #747784;
+  --m3-outline-subtle: #D5DBE9;
+
+  /* M3 On-Surface Typography */
+  --m3-text: #191B23;
+  --m3-text-secondary: #444754;
+  --m3-text-muted: #656979;
+
+  /* M3 Primary Role (Google Cobalt / Expressive Blue) */
+  --m3-primary: #0B57D0;
+  --m3-primary-hover: #0842A0;
+  --m3-on-primary: #FFFFFF;
+  --m3-primary-container: #D3E3FD;
+  --m3-on-primary-container: #041E49;
+
+  /* M3 Secondary Role (Tonal Navigation & Chips) */
+  --m3-secondary: #535E78;
+  --m3-secondary-container: #D8E2F9;
+  --m3-on-secondary-container: #111D35;
+
+  /* M3 Tertiary Role (Expressive Plum/Amethyst Accent) */
+  --m3-tertiary: #6B4FA2;
+  --m3-tertiary-container: #ECE0FF;
+  --m3-on-tertiary-container: #250B56;
+
+  /* M3 Inverse Role (Snackbars & Floating Tooltips) */
+  --m3-inverse-surface: #2E313A;
+  --m3-inverse-on-surface: #F0F1F8;
+  --m3-inverse-primary: #A8C7FA;
+
+  /* M3 Semantic Status Roles */
+  --m3-success: #146C2E;
+  --m3-success-bg: #D7F3DF;
+  --m3-on-success-container: #072711;
+  --m3-warning: #9A5500;
+  --m3-warning-bg: #FFECC7;
+  --m3-on-warning-container: #331B00;
+  --m3-error: #B3261E;
+  --m3-on-error: #FFFFFF;
+  --m3-error-bg: #F9DEDC;
+  --m3-on-error-container: #410E0B;
+  --m3-violet: #6B4FA2;
+  --m3-violet-bg: #ECE0FF;
+
+  /* M3 Elevation Shadows (Tonal + Ambient Key) */
+  --m3-shadow-1: 0 1px 2px rgba(25, 27, 35, 0.06), 0 1px 3px 1px rgba(25, 27, 35, 0.05);
+  --m3-shadow-2: 0 1px 2px rgba(25, 27, 35, 0.08), 0 2px 6px 2px rgba(25, 27, 35, 0.07);
+  --m3-shadow-3: 0 4px 12px 3px rgba(25, 27, 35, 0.09), 0 1px 3px rgba(25, 27, 35, 0.08);
+  --m3-shadow-4: 0 8px 24px 4px rgba(25, 27, 35, 0.12), 0 2px 6px rgba(25, 27, 35, 0.08);
+
+  /* M3 Motion Easing */
+  --m3-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --m3-ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Harmonized Chart Palette */
+  --chart-1: #0B57D0;
+  --chart-2: #00796B;
+  --chart-3: #6B4FA2;
+  --chart-4: #C77700;
+  --chart-5: #5E6A85;
+}
+
+.dark {
+  color-scheme: dark;
+
+  /* M3 Dark Tonal Surface Progression */
+  --m3-bg: #111319;
+  --m3-surface-dim: #0E1016;
+  --m3-surface: #1A1D26;
+  --m3-surface-low: #161921;
+  --m3-surface-container: #20242F;
+  --m3-surface-high: #2A2F3D;
+  --m3-surface-highest: #353B4B;
+
+  --m3-outline: #8D91A1;
+  --m3-outline-subtle: #2F3444;
+
+  --m3-text: #E5E7F1;
+  --m3-text-secondary: #C2C6D6;
+  --m3-text-muted: #9297AA;
+
+  /* M3 Dark Primary Role */
+  --m3-primary: #A8C7FA;
+  --m3-primary-hover: #C2D8FF;
+  --m3-on-primary: #062E6F;
+  --m3-primary-container: #1A438A;
+  --m3-on-primary-container: #D3E3FD;
+
+  /* M3 Dark Secondary Role */
+  --m3-secondary: #BBC6E4;
+  --m3-secondary-container: #36415B;
+  --m3-on-secondary-container: #D8E2F9;
+
+  /* M3 Dark Tertiary Role */
+  --m3-tertiary: #D6BAFF;
+  --m3-tertiary-container: #523787;
+  --m3-on-tertiary-container: #ECE0FF;
+
+  /* M3 Dark Inverse Role */
+  --m3-inverse-surface: #E5E7F1;
+  --m3-inverse-on-surface: #252831;
+  --m3-inverse-primary: #0B57D0;
+
+  /* M3 Dark Semantic Roles */
+  --m3-success: #6DD58C;
+  --m3-success-bg: #133520;
+  --m3-on-success-container: #C4EED0;
+  --m3-warning: #FFB74D;
+  --m3-warning-bg: #3A270B;
+  --m3-on-warning-container: #FFE0B2;
+  --m3-error: #F2B8B5;
+  --m3-on-error: #601410;
+  --m3-error-bg: #531715;
+  --m3-on-error-container: #F9DEDC;
+  --m3-violet: #D6BAFF;
+  --m3-violet-bg: #34235A;
+
+  --m3-shadow-1: 0 1px 3px rgba(0, 0, 0, 0.35), 0 1px 2px rgba(0, 0, 0, 0.25);
+  --m3-shadow-2: 0 2px 8px rgba(0, 0, 0, 0.42), 0 1px 3px rgba(0, 0, 0, 0.3);
+  --m3-shadow-3: 0 6px 16px rgba(0, 0, 0, 0.48), 0 2px 4px rgba(0, 0, 0, 0.35);
+  --m3-shadow-4: 0 12px 28px rgba(0, 0, 0, 0.56), 0 4px 8px rgba(0, 0, 0, 0.4);
+
+  --chart-1: #A8C7FA;
+  --chart-2: #4FD8C6;
+  --chart-3: #D6BAFF;
+  --chart-4: #FFB74D;
+  --chart-5: #9BA5BE;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--m3-bg);
+    color: var(--m3-text);
+  }
+
+  h1, h2, .font-display {
+    font-family: var(--font-display);
+  }
+
+  html[lang="fa"] {
+    font-family: var(--font-fa);
+    line-height: 1.65;
+  }
+
+  html[lang="fa"] h1,
+  html[lang="fa"] h2,
+  html[lang="fa"] .font-display {
+    font-family: var(--font-fa);
+  }
+
+  html[lang="fa"] * {
+    letter-spacing: 0 !important;
+  }
+
+  code, pre, .font-mono {
+    font-family: var(--font-mono);
+  }
+
+  :focus-visible {
+    outline: 2.5px solid var(--m3-primary);
+    outline-offset: 2px;
+  }
+}
+
+/* ==========================================================================
+   M3 Expressive Component Utilities (Cards, Buttons, FAB, Elevation, Motion)
+   ========================================================================== */
+.m3-card {
+  background-color: var(--m3-surface);
+  border-radius: 24px;
+  border: 1px solid color-mix(in srgb, var(--m3-outline-subtle) 65%, transparent);
+  box-shadow: var(--m3-shadow-1);
+  transition: box-shadow 180ms var(--m3-ease-standard), border-color 180ms var(--m3-ease-standard), transform 180ms var(--m3-ease-standard);
+}
+
+.m3-card-tonal {
+  background-color: var(--m3-surface-low);
+  border-radius: 24px;
+  border: 1px solid color-mix(in srgb, var(--m3-outline-subtle) 50%, transparent);
+}
+
+.m3-card-interactive {
+  background-color: var(--m3-surface);
+  border-radius: 24px;
+  border: 1px solid color-mix(in srgb, var(--m3-outline-subtle) 65%, transparent);
+  box-shadow: var(--m3-shadow-1);
+  transition: box-shadow 180ms var(--m3-ease-standard), transform 180ms var(--m3-ease-standard), background-color 180ms var(--m3-ease-standard);
+}
+
+.m3-card-interactive:hover {
+  box-shadow: var(--m3-shadow-2);
+  border-color: color-mix(in srgb, var(--m3-primary) 45%, var(--m3-outline-subtle));
+  transform: translateY(-1px);
+}
+
+.m3-btn-filled {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 9999px;
+  background-color: var(--m3-primary);
+  color: var(--m3-on-primary);
+  font-weight: 600;
+  padding: 0.625rem 1.375rem;
+  box-shadow: var(--m3-shadow-1);
+  transition: background-color 160ms var(--m3-ease-standard), box-shadow 160ms var(--m3-ease-standard), transform 120ms var(--m3-ease-standard);
+}
+
+.m3-btn-filled:hover:not(:disabled) {
+  background-color: var(--m3-primary-hover);
+  box-shadow: var(--m3-shadow-2);
+}
+
+.m3-btn-filled:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.m3-btn-tonal {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 9999px;
+  background-color: var(--m3-secondary-container);
+  color: var(--m3-on-secondary-container);
+  font-weight: 600;
+  padding: 0.625rem 1.25rem;
+  transition: filter 160ms var(--m3-ease-standard), box-shadow 160ms var(--m3-ease-standard), transform 120ms var(--m3-ease-standard);
+}
+
+.m3-btn-tonal:hover:not(:disabled) {
+  box-shadow: var(--m3-shadow-1);
+  filter: brightness(0.96);
+}
+
+.dark .m3-btn-tonal:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+
+.m3-btn-outlined {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 9999px;
+  border: 1px solid var(--m3-outline-subtle);
+  background-color: var(--m3-surface);
+  color: var(--m3-primary);
+  font-weight: 600;
+  padding: 0.5rem 1.125rem;
+  transition: background-color 160ms var(--m3-ease-standard), border-color 160ms var(--m3-ease-standard);
+}
+
+.m3-btn-outlined:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--m3-primary) 8%, var(--m3-surface));
+  border-color: var(--m3-primary);
+}
+
+.m3-fab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 16px;
+  background-color: var(--m3-primary-container);
+  color: var(--m3-on-primary-container);
+  font-weight: 600;
+  padding: 0.75rem 1.25rem;
+  box-shadow: var(--m3-shadow-2);
+  transition: box-shadow 180ms var(--m3-ease-standard), transform 140ms var(--m3-ease-standard), filter 160ms var(--m3-ease-standard);
+}
+
+.m3-fab:hover:not(:disabled) {
+  box-shadow: var(--m3-shadow-3);
+  transform: translateY(-1px);
+}
+
+.m3-fab:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.m3-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  color: var(--m3-text-secondary);
+  transition: background-color 150ms var(--m3-ease-standard), color 150ms var(--m3-ease-standard);
+}
+
+.m3-icon-btn:hover {
+  background-color: var(--m3-surface-container);
+  color: var(--m3-text);
+}
+
+.m3-surface-elevation-1 {
+  box-shadow: var(--m3-shadow-1);
+}
+
+.m3-surface-elevation-2 {
+  box-shadow: var(--m3-shadow-2);
+}
+
+.m3-surface-elevation-3 {
+  box-shadow: var(--m3-shadow-3);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.ltr-isolate {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+/* Custom sleek M3 scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--m3-outline-subtle);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--m3-outline);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

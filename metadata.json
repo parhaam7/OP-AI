@@ -1,0 +1,6 @@
+{
+  "name": "On Premise AI",
+  "description": "Simplified on-premise AI access, rules, model sources, users, and usage control plane built on sub2api.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

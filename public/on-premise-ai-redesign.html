@@ -1,0 +1,1334 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>On Premise AI v1.2 — Material Design 3 Interactive Mockup</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Outfit:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Vazirmatn:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #f4f6fc;
+      --surface: #ffffff;
+      --surface-low: #eff2fa;
+      --surface-high: #e4e9f5;
+      --outline: #74777f;
+      --outline-subtle: #dde2ec;
+      --text: #1a1c20;
+      --text-secondary: #44474e;
+      --text-muted: #6c707a;
+      --primary: #0b57d0;
+      --primary-hover: #0842a0;
+      --primary-container: #d3e3fd;
+      --on-primary-container: #041e49;
+      --secondary-container: #c2e7ff;
+      --on-secondary-container: #001d35;
+      --inverse-surface: #2f3036;
+      --inverse-on-surface: #f1f3f9;
+      --success: #006c4c;
+      --success-bg: #d1f5e4;
+      --warning: #9a5100;
+      --warning-bg: #ffeed2;
+      --error: #ba1a1a;
+      --error-bg: #ffdad6;
+      --violet: #6750a4;
+      --violet-bg: #eaddff;
+      --shadow-1: 0 1px 2px rgba(11, 24, 48, 0.06), 0 1px 3px 1px rgba(11, 24, 48, 0.04);
+      --shadow-2: 0 2px 6px 2px rgba(11, 24, 48, 0.07), 0 1px 2px rgba(11, 24, 48, 0.05);
+      --shadow-3: 0 8px 24px -4px rgba(11, 24, 48, 0.14), 0 2px 6px rgba(11, 24, 48, 0.06);
+    }
+    html.dark {
+      --bg: #111318;
+      --surface: #1b1f27;
+      --surface-low: #171a21;
+      --surface-high: #262b36;
+      --outline: #8e9099;
+      --outline-subtle: #2b303c;
+      --text: #e3e6ee;
+      --text-secondary: #c4c6d0;
+      --text-muted: #8e9099;
+      --primary: #a8c7fa;
+      --primary-hover: #c4dafc;
+      --primary-container: #0842a0;
+      --on-primary-container: #d3e3fd;
+      --secondary-container: #004a77;
+      --on-secondary-container: #c2e7ff;
+      --inverse-surface: #e3e6ee;
+      --inverse-on-surface: #1b1f27;
+      --success: #6dd5a3;
+      --success-bg: #003826;
+      --warning: #ffb86c;
+      --warning-bg: #3b2608;
+      --error: #ffb4ab;
+      --error-bg: #690005;
+      --violet: #d0bcff;
+      --violet-bg: #381e72;
+      --shadow-1: 0 1px 3px rgba(0, 0, 0, 0.35);
+      --shadow-2: 0 4px 12px rgba(0, 0, 0, 0.45);
+      --shadow-3: 0 12px 32px rgba(0, 0, 0, 0.6);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+    h1, h2, .kpi-val, .brand-title { font-family: 'Outfit', 'Plus Jakarta Sans', system-ui, sans-serif; }
+    html[lang="fa"] body, html[lang="fa"] h1, html[lang="fa"] h2, html[lang="fa"] .kpi-val, html[lang="fa"] .brand-title {
+      font-family: 'Vazirmatn', 'Plus Jakarta Sans', system-ui, sans-serif;
+    }
+    code, .mono { font-family: 'JetBrains Mono', monospace; direction: ltr; unicode-bidi: isolate; font-variant-numeric: tabular-nums; }
+    .app { display: flex; min-height: 100vh; }
+    .sidebar {
+      width: 268px;
+      background: var(--surface-low);
+      border-inline-end: 1px solid var(--outline-subtle);
+      display: flex;
+      flex-direction: column;
+      padding: 18px 14px;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; padding: 6px 10px 18px; margin-bottom: 10px; }
+    .brand-mark { width: 40px; height: 40px; border-radius: 16px; background: var(--primary); color: #fff; font-weight: 700; display: grid; place-items: center; box-shadow: var(--shadow-1); }
+    html.dark .brand-mark { color: #041e49; }
+    .brand-title { font-weight: 700; font-size: 15px; }
+    .brand-sub { font-size: 11px; color: var(--text-muted); }
+    .nav { flex: 1; display: flex; flex-direction: column; gap: 4px; }
+    .nav button {
+      border: 0; background: transparent; color: var(--text-secondary);
+      text-align: start; padding: 11px 16px; border-radius: 999px; font-weight: 500;
+      cursor: pointer; display: flex; align-items: center; justify-content: space-between;
+      font-family: inherit; font-size: 13px; transition: background 0.15s, color 0.15s;
+    }
+    .nav button:hover { background: var(--surface-high); color: var(--text); }
+    .nav button.active { background: var(--secondary-container); color: var(--on-secondary-container); font-weight: 600; }
+    .nav-badge {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px;
+      background: var(--error); color: #fff; font-size: 11px; font-weight: 700;
+    }
+    html.dark .nav-badge { color: #690005; }
+    .sidebar-footer { border-top: 1px solid var(--outline-subtle); padding-top: 14px; display: flex; flex-direction: column; gap: 8px; }
+    .release-tag { font-size: 11px; color: var(--text-muted); text-align: center; padding-top: 4px; }
+    .row-btns { display: flex; gap: 6px; }
+    .btn {
+      border: 1px solid var(--outline-subtle); background: var(--surface); color: var(--text);
+      padding: 8px 16px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      cursor: pointer; font-family: inherit; transition: background 0.15s, border-color 0.15s, box-shadow 0.15s;
+    }
+    .btn:hover { background: var(--surface-high); border-color: var(--primary); color: var(--primary); }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-primary { background: var(--primary); color: #fff; border-color: transparent; box-shadow: var(--shadow-1); }
+    html.dark .btn-primary { color: #041e49; }
+    .btn-primary:hover { background: var(--primary-hover); color: #fff; box-shadow: var(--shadow-2); }
+    html.dark .btn-primary:hover { color: #041e49; }
+    .btn-tonal { background: var(--secondary-container); color: var(--on-secondary-container); border-color: transparent; }
+    .btn-tonal:hover { opacity: 0.92; color: var(--on-secondary-container); }
+    .btn-sm { padding: 5px 12px; font-size: 11.5px; }
+    .icon-btn {
+      position: relative; width: 40px; height: 40px; border-radius: 999px;
+      border: 1px solid var(--outline-subtle); background: var(--surface); color: var(--text);
+      display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+      box-shadow: var(--shadow-1);
+    }
+    .icon-btn:hover { background: var(--surface-high); }
+    .bell-count {
+      position: absolute; top: -2px; inset-inline-end: -2px;
+      min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px;
+      background: var(--error); color: #fff; font-size: 10px; font-weight: 700;
+      display: inline-flex; align-items: center; justify-content: center;
+      border: 2px solid var(--bg);
+    }
+    html.dark .bell-count { color: #690005; }
+    .content-col { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 14px 32px; background: var(--bg); border-bottom: 1px solid var(--outline-subtle);
+      position: sticky; top: 0; z-index: 20;
+    }
+    .main { flex: 1; padding: 24px 32px 36px; max-width: 1280px; width: 100%; margin: 0 auto; }
+    .header { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 22px; flex-wrap: wrap; }
+    .header h1 { margin: 0; font-size: 26px; letter-spacing: -0.02em; }
+    .header p { margin: 4px 0 0; color: var(--text-secondary); font-size: 13px; }
+    .grid { display: grid; gap: 16px; }
+    .g-4 { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+    .g-3 { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+    .g-2 { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--outline-subtle);
+      border-radius: 24px;
+      padding: 20px;
+      box-shadow: var(--shadow-1);
+    }
+    .kpi-label { font-size: 12px; color: var(--text-secondary); font-weight: 500; }
+    .kpi-val { font-size: 28px; font-weight: 700; margin-top: 6px; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+    .kpi-sub { font-size: 11.5px; color: var(--text-muted); margin-top: 4px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th { text-align: start; font-size: 11px; color: var(--text-secondary); background: var(--surface-low); padding: 12px 14px; border-bottom: 1px solid var(--outline-subtle); }
+    td { padding: 12px 14px; border-bottom: 1px solid var(--outline-subtle); vertical-align: middle; }
+    tr:last-child td { border-bottom: 0; }
+    tr.clickable:hover { background: var(--surface-low); cursor: pointer; }
+    .dot { display: inline-block; width: 8px; height: 8px; border-radius: 999px; margin-inline-end: 6px; position: relative; }
+    .dot-ok { background: var(--success); }
+    .dot-pulse::after {
+      content: ""; position: absolute; inset: -3px; border-radius: 999px;
+      background: var(--success); opacity: 0.45; animation: ping 1.6s cubic-bezier(0,0,0.2,1) infinite;
+    }
+    @keyframes ping { 75%, 100% { transform: scale(2); opacity: 0; } }
+    .dot-off { background: var(--text-muted); opacity: 0.45; }
+    .dot-err { background: var(--error); }
+    .badge {
+      display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px;
+      font-size: 11px; font-weight: 600; border: 1px solid var(--outline-subtle);
+      background: var(--surface-low); color: var(--text-muted); white-space: nowrap;
+    }
+    .badge-ok { background: var(--success-bg); color: var(--success); border-color: transparent; }
+    .badge-warn { background: var(--warning-bg); color: var(--warning); border-color: transparent; }
+    .badge-err { background: var(--error-bg); color: var(--error); border-color: transparent; }
+    .badge-primary { background: var(--primary-container); color: var(--on-primary-container); border-color: transparent; }
+    .chip {
+      display: inline-block; padding: 3px 9px; border-radius: 999px;
+      border: 1px solid var(--outline-subtle); background: var(--surface-low);
+      font-family: 'JetBrains Mono', monospace; font-size: 11px; margin: 2px 3px 2px 0;
+    }
+    .switch {
+      width: 46px; height: 26px; border-radius: 999px; border: 2px solid var(--outline);
+      background: var(--surface-high); position: relative; cursor: pointer; display: inline-block; vertical-align: middle; transition: background 0.15s, border-color 0.15s;
+    }
+    .switch.on { background: var(--primary); border-color: var(--primary); }
+    .switch::after {
+      content: ""; position: absolute; top: 3px; left: 4px; width: 16px; height: 16px;
+      border-radius: 999px; background: var(--outline); transition: transform 0.15s, background 0.15s, width 0.15s, height 0.15s;
+    }
+    .switch.on::after { transform: translateX(18px); width: 18px; height: 18px; top: 2px; background: #fff; }
+    html.dark .switch.on::after { background: #041e49; }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 16px; }
+    input, select {
+      border: 1px solid var(--outline-subtle); background: var(--surface-low); color: var(--text);
+      padding: 8px 14px; border-radius: 999px; font-size: 12.5px; font-family: inherit;
+    }
+    .seg { display: inline-flex; gap: 2px; background: var(--surface-low); border: 1px solid var(--outline-subtle); border-radius: 999px; padding: 3px; }
+    .seg button { border: 0; background: transparent; color: var(--text-secondary); padding: 6px 14px; border-radius: 999px; font-size: 12px; font-weight: 600; cursor: pointer; font-family: inherit; }
+    .seg button.active { background: var(--secondary-container); color: var(--on-secondary-container); }
+    .bar-track { height: 8px; border-radius: 999px; background: var(--surface-high); overflow: hidden; margin-top: 6px; }
+    .bar-fill { height: 100%; border-radius: 999px; background: var(--primary); }
+    .day-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
+    .day-btn {
+      border: 1px solid var(--outline-subtle); background: var(--surface-low); color: var(--text-secondary);
+      border-radius: 999px; padding: 8px 4px; font-size: 12px; font-weight: 600; cursor: pointer; font-family: inherit;
+    }
+    .day-btn.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+    html.dark .day-btn.on { color: #041e49; }
+    .prio-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 12px 14px; border-radius: 16px; border: 1px solid var(--outline-subtle);
+      background: var(--surface-low); margin-bottom: 8px;
+    }
+    .rank-pill {
+      display: inline-flex; align-items: center; justify-content: center; min-width: 32px;
+      padding: 3px 9px; border-radius: 999px; font-weight: 700; font-size: 11.5px;
+      background: var(--surface-high); color: var(--text-secondary);
+    }
+    .rank-pill.top { background: var(--primary); color: #fff; }
+    html.dark .rank-pill.top { color: #041e49; }
+    .drawer-backdrop {
+      position: fixed; inset: 0; background: rgba(11, 24, 48, 0.36); z-index: 60;
+      display: flex; justify-content: flex-end;
+    }
+    .drawer {
+      width: 100%; max-width: 420px; height: 100%; background: var(--surface);
+      border-start-start-radius: 28px; border-end-start-radius: 28px;
+      box-shadow: var(--shadow-3); display: flex; flex-direction: column; overflow: hidden;
+    }
+    .drawer-head { padding: 20px 22px 14px; border-bottom: 1px solid var(--outline-subtle); }
+    .drawer-body { flex: 1; overflow-y: auto; padding: 14px 18px; display: flex; flex-direction: column; gap: 10px; }
+    .notif-card {
+      padding: 14px 16px; border-radius: 20px; border: 1px solid var(--outline-subtle);
+      background: var(--surface); transition: background 0.15s;
+    }
+    .notif-card.unread { background: var(--surface-low); border-color: rgba(11, 87, 208, 0.25); }
+    .toast {
+      position: fixed; bottom: 24px; inset-inline-end: 24px; background: var(--inverse-surface);
+      color: var(--inverse-on-surface); border-radius: 16px; padding: 12px 18px;
+      box-shadow: var(--shadow-3); font-size: 12.5px; font-weight: 600; z-index: 99;
+    }
+    @media (max-width: 860px) {
+      .app { flex-direction: column; }
+      .sidebar { width: 100%; height: auto; position: static; }
+      .nav { flex-direction: row; overflow-x: auto; }
+      .topbar, .main { padding: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script>
+    const NOW_BASE = Date.now();
+    const MIN = 60 * 1000;
+    const HOUR = 60 * MIN;
+    const DAY = 24 * HOUR;
+    const WEEKDAYS = [
+      { dow: 6, en: 'Sat', fa: 'شنبه' },
+      { dow: 0, en: 'Sun', fa: 'یکشنبه' },
+      { dow: 1, en: 'Mon', fa: 'دوشنبه' },
+      { dow: 2, en: 'Tue', fa: 'سه‌شنبه' },
+      { dow: 3, en: 'Wed', fa: 'چهارشنبه' },
+      { dow: 4, en: 'Thu', fa: 'پنج‌شنبه' },
+      { dow: 5, en: 'Fri', fa: 'جمعه' }
+    ];
+    const LOCAL_TIERS = {
+      light: { en: 'Light', fa: 'سبک', hr: 15000, day: 150000 },
+      standard: { en: 'Standard', fa: 'استاندارد', hr: 40000, day: 500000 },
+      power: { en: 'Power', fa: 'پرمصرف', hr: 90000, day: 1200000 }
+    };
+
+    const state = {
+      lang: 'en',
+      dark: false,
+      persona: 'admin',
+      page: 'dashboard',
+      selectedUserId: 'u-sara',
+      selectedRoleId: 'r-local',
+      userChartType: 'area',
+      userPeriod: '1h',
+      modelView: 'simple',
+      hwFilter: 'all',
+      newRoleName: '',
+      newRoleModels: ['qwen2.5-32b', 'gpt-4o (ASTRA)'],
+      notifOpen: false,
+      notifFilter: 'all',
+      toast: null,
+      notifications: [
+        {
+          id: 'n1',
+          sev: 'error',
+          cat: 'health',
+          read: false,
+          ts: NOW_BASE - 6 * MIN,
+          title: ['Reserve GPU Node unreachable', 'گره پشتیبان GPU در دسترس نیست'],
+          msg: ['Health check timed out after 30s. Traffic automatically routed to Atlas GPU Cluster.', 'بررسی سلامت پس از ۳۰ ثانیه ناموفق بود. ترافیک به کلاستر Atlas منتقل شد.'],
+          targetPage: 'models'
+        },
+        {
+          id: 'n2',
+          sev: 'warning',
+          cat: 'quota',
+          read: false,
+          ts: NOW_BASE - 24 * MIN,
+          title: ['Nima Rezaei reached daily cloud cap', 'نیما رضایی به سقف روزانه ابری رسید'],
+          msg: ['Cloud Pro Suite daily limit ($15.00) reached. Local GPU models remain active.', 'سقف روزانه ۱۵ دلاری مجموعه ابری تکمیل شد. مدل‌های محلی همچنان فعال هستند.'],
+          targetPage: 'users'
+        },
+        {
+          id: 'n3',
+          sev: 'info',
+          cat: 'schedule',
+          read: false,
+          ts: NOW_BASE - 1 * HOUR,
+          title: ['Local Compute schedule window opens soon', 'بازه زمانی پردازش محلی به‌زودی فعال می‌شود'],
+          msg: ['Recurring window Sat/Sun/Wed · 12:00–16:00 & 18:00–22:00 applies to 4 members.', 'برنامه تکرار شنبه/یکشنبه/چهارشنبه · ۱۲–۱۶ و ۱۸–۲۲ برای ۴ عضو اعمال می‌شود.'],
+          targetPage: 'role-detail'
+        },
+        {
+          id: 'n4',
+          sev: 'success',
+          cat: 'system',
+          read: true,
+          ts: NOW_BASE - 3 * HOUR,
+          title: ['Release v1.2 · Material Design 3 live', 'نسخه ۱.۲ · متریال دیزاین ۳ فعال شد'],
+          msg: ['Upgraded control plane to Google Material Design 3 surfaces with live notifications.', 'کنترل‌پنل به متریال دیزاین ۳ گوگل و سیستم اعلان‌های لحظه‌ای ارتقا یافت.'],
+          targetPage: 'dashboard'
+        }
+      ],
+      groups: [
+        { id: 'grp-ops', en: 'Platform Operations', fa: 'عملیات پلتفرم' },
+        { id: 'grp-eng', en: 'Product Engineering', fa: 'مهندسی محصول' },
+        { id: 'grp-data', en: 'Data Platform', fa: 'پلتفرم داده' },
+        { id: 'grp-research', en: 'AI Research', fa: 'پژوهش هوش مصنوعی' }
+      ],
+      users: [
+        { id: 'admin', name: ['Ava Karimi', 'آوا کریمی'], email: 'admin@onprem.example', groupId: 'grp-ops', role: 'Admin', online: true, active: true, mfa: true, lastActivityTs: NOW_BASE - 12000 },
+        { id: 'u-parham', name: ['Parham Moradi', 'پرهام مرادی'], email: 'parham@onprem.example', groupId: 'grp-eng', role: 'Manager', online: true, active: true, mfa: true, lastActivityTs: NOW_BASE - 2 * MIN },
+        { id: 'u-sara', name: ['Sara Ahmadi', 'سارا احمدی'], email: 'sara@onprem.example', groupId: 'grp-eng', role: 'Member', online: true, active: true, mfa: true, lastActivityTs: NOW_BASE - 45000 },
+        { id: 'u-nima', name: ['Nima Rezaei', 'نیما رضایی'], email: 'nima@onprem.example', groupId: 'grp-data', role: 'Member', online: true, active: true, mfa: false, lastActivityTs: NOW_BASE - 4 * MIN },
+        { id: 'u-dorsa', name: ['Dorsa Bahrami', 'درسا بهرامی'], email: 'dorsa@onprem.example', groupId: 'grp-research', role: 'Member', online: false, active: true, mfa: true, lastActivityTs: NOW_BASE - 3 * HOUR },
+        { id: 'u-ci', name: ['Build Bot', 'ربات ساخت'], email: 'ci-bot@onprem.example', groupId: 'grp-eng', role: 'Member', online: false, active: false, mfa: false, lastActivityTs: NOW_BASE - 2 * DAY }
+      ],
+      roles: [
+        {
+          id: 'r-hybrid',
+          name: ['Engineering Hybrid', 'مهندسی ترکیبی'],
+          type: 'mixed',
+          hasCloud: true,
+          hasLocal: true,
+          models: ['gpt-4o (ASTRA)', 'claude-*', 'qwen2.5-32b'],
+          cloudDaily: 25,
+          localTier: 'standard',
+          localTokHr: 40000,
+          localTokDay: 500000,
+          rpm: 45,
+          groups: 2,
+          memberIds: ['u-parham', 'u-sara', 'u-nima'],
+          localPriorityOrder: ['u-parham', 'u-sara', 'u-nima'],
+          schedule: {
+            startDate: '2026-11-01',
+            endDate: '2027-01-31',
+            repeatEnabled: true,
+            daysOfWeek: [6, 0, 1, 2, 3],
+            timeSlots: [{ start: '08:00', end: '20:00' }]
+          },
+          today: '$18.40 · 142 req',
+          active: true
+        },
+        {
+          id: 'r-cloud',
+          name: ['Cloud Pro Suite', 'مجموعه ابری حرفه‌ای'],
+          type: 'internet',
+          hasCloud: true,
+          hasLocal: false,
+          models: ['gpt-4o (ASTRA)', 'claude-sonnet-4', 'gemini-2.5-pro'],
+          cloudDaily: 15,
+          localTier: null,
+          localTokHr: 0,
+          localTokDay: 0,
+          rpm: 30,
+          groups: 2,
+          memberIds: ['u-parham', 'u-sara'],
+          localPriorityOrder: [],
+          schedule: {
+            startDate: '2026-11-01',
+            endDate: '2026-12-31',
+            repeatEnabled: false,
+            daysOfWeek: [6, 0, 1, 2, 3, 4, 5],
+            timeSlots: [{ start: '00:00', end: '23:59' }]
+          },
+          today: '$14.85 · 64 req',
+          active: true
+        },
+        {
+          id: 'r-local',
+          name: ['Local Compute', 'پردازش محلی GPU'],
+          type: 'local',
+          hasCloud: false,
+          hasLocal: true,
+          models: ['qwen2.5-32b', 'deepseek-r1-14b', 'llama-3.3-70b'],
+          cloudDaily: 0,
+          localTier: 'power',
+          localTokHr: 90000,
+          localTokDay: 1200000,
+          rpm: 60,
+          groups: 3,
+          memberIds: ['u-parham', 'u-sara', 'u-nima', 'u-dorsa'],
+          localPriorityOrder: ['u-dorsa', 'u-parham', 'u-sara', 'u-nima'],
+          schedule: {
+            startDate: '2026-11-10',
+            endDate: '2026-12-10',
+            repeatEnabled: true,
+            daysOfWeek: [6, 0, 3],
+            timeSlots: [
+              { start: '12:00', end: '16:00' },
+              { start: '18:00', end: '22:00' }
+            ]
+          },
+          today: '640K tok · 312 req',
+          active: true
+        }
+      ],
+      sources: [
+        {
+          id: 's-atlas',
+          name: ['Atlas GPU Cluster', 'کلاستر محلی Atlas'],
+          type: 'local',
+          provider: 'vLLM',
+          url: 'http://10.0.10.20:8000/v1',
+          healthy: true,
+          active: true,
+          models: ['qwen2.5-32b', 'deepseek-r1-14b', 'llama-3.3-70b'],
+          hw: { gpuModel: 'NVIDIA H100 80GB', gpuCount: 4, vramGb: 320, cpuCores: 64, ramGb: 512 },
+          util: { gpuPct: 42, vramUsedGb: 108, ramPct: 38, activeStreams: 5 },
+          bench: { tokSec: 188, streams: 16, hourlyPool: 480000, dailyPool: 6400000 }
+        },
+        {
+          id: 's-lab',
+          name: ['Lab Inference', 'گره محلی آزمایشگاه'],
+          type: 'local',
+          provider: 'Ollama',
+          url: 'http://10.0.10.24:11434/v1',
+          healthy: true,
+          active: true,
+          models: ['qwen2.5-7b', 'llama-3.2-3b'],
+          hw: { gpuModel: 'NVIDIA RTX 4090 24GB', gpuCount: 1, vramGb: 24, cpuCores: 16, ramGb: 64 },
+          util: { gpuPct: 28, vramUsedGb: 12, ramPct: 26, activeStreams: 2 },
+          bench: { tokSec: 68, streams: 4, hourlyPool: 180000, dailyPool: 2250000 }
+        },
+        {
+          id: 's-reserve',
+          name: ['Reserve Pool', 'گره پشتیبان GPU'],
+          type: 'local',
+          provider: 'vLLM',
+          url: 'http://10.0.10.28:8000/v1',
+          healthy: false,
+          active: false,
+          models: ['mistral-small-24b'],
+          hw: { gpuModel: 'NVIDIA RTX A6000 48GB', gpuCount: 1, vramGb: 48, cpuCores: 24, ramGb: 128 },
+          util: { gpuPct: 0, vramUsedGb: 0, ramPct: 8, activeStreams: 0 },
+          bench: { tokSec: 94, streams: 6, hourlyPool: 240000, dailyPool: 3200000 }
+        },
+        { id: 's-openai', name: ['OpenAI Enterprise', 'اوپن‌ای‌آی سازمانی'], type: 'internet', provider: 'OpenAI', url: 'https://api.openai.example/v1', healthy: true, active: true, models: ['gpt-4o (ASTRA)', 'gpt-4.1', 'gpt-4.1-mini'] },
+        { id: 's-claude', name: ['Anthropic Production', 'آنتروپیک اصلی'], type: 'internet', provider: 'Anthropic', url: 'https://api.anthropic.example', healthy: true, active: true, models: ['claude-opus-4', 'claude-sonnet-4', 'claude-haiku-3.5'] }
+      ]
+    };
+
+    const tr = (en, fa) => state.lang === 'fa' ? fa : en;
+    const loc = (v) => Array.isArray(v) ? (state.lang === 'fa' ? v[1] : v[0]) : v;
+    function fmtCompact(n) {
+      if (n >= 1000000) return (n / 1000000).toFixed(1).replace(/\.0$/, '') + 'M';
+      if (n >= 1000) return Math.round(n / 1000) + 'K';
+      return String(n);
+    }
+    function fmtRel(ts) {
+      const diff = Math.max(0, Date.now() - ts);
+      const sec = Math.floor(diff / 1000);
+      if (sec < 30) return tr('Just now', 'هم‌اکنون');
+      if (sec < 60) return tr(sec + 's ago', sec + ' ثانیه پیش');
+      const min = Math.floor(sec / 60);
+      if (min < 60) return tr(min + 'm ago', min + ' دقیقه پیش');
+      const hr = Math.floor(min / 60);
+      if (hr < 24) return tr(hr + 'h ago', hr + ' ساعت پیش');
+      const d = Math.floor(hr / 24);
+      return tr(d + 'd ago', d + ' روز پیش');
+    }
+    function fmtExact(ts) {
+      return new Date(ts).toLocaleString(state.lang === 'fa' ? 'fa-IR' : 'en-US', {
+        month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit'
+      });
+    }
+    function presenceHtml(u, showExact) {
+      const isOnline = u.active && u.online;
+      return `<div title="${fmtExact(u.lastActivityTs)}">
+        <span class="badge ${isOnline ? 'badge-ok' : ''}">
+          <span class="dot ${isOnline ? 'dot-ok dot-pulse' : 'dot-off'}" style="margin:0"></span>
+          ${isOnline ? tr('Online', 'آنلاین') : tr('Offline', 'آفلاین')}
+        </span>
+        <div class="kpi-sub mono" style="margin-top:4px">${isOnline ? tr('Active ', 'فعال ') : ''}${fmtRel(u.lastActivityTs)}</div>
+        ${showExact ? `<div class="kpi-sub mono" style="font-size:10.5px">${fmtExact(u.lastActivityTs)}</div>` : ''}
+      </div>`;
+    }
+    function scheduleSummary(sc) {
+      if (!sc) return tr('Always active', 'همیشه فعال');
+      const range = `${sc.startDate} → ${sc.endDate}`;
+      if (!sc.repeatEnabled) return `${range} · ${tr('24/7', '۲۴ ساعته')}`;
+      const days = WEEKDAYS.filter(w => sc.daysOfWeek.includes(w.dow)).map(w => state.lang === 'fa' ? w.fa : w.en).join(', ');
+      const slots = sc.timeSlots.map(s => `${s.start}–${s.end}`).join(', ');
+      return `${range} · ${days} · ${slots}`;
+    }
+    function scheduleState(role) {
+      if (!role.active) return { cls: '', label: tr('Paused', 'متوقف') };
+      const sc = role.schedule;
+      const now = new Date();
+      const iso = now.toISOString().slice(0, 10);
+      if (iso < sc.startDate) return { cls: 'badge-primary', label: tr('Starts ' + sc.startDate, 'شروع ' + sc.startDate) };
+      if (iso > sc.endDate) return { cls: '', label: tr('Ended', 'پایان‌یافته') };
+      if (!sc.repeatEnabled) return { cls: 'badge-ok', label: tr('Active now', 'اکنون فعال') };
+      const dow = now.getDay();
+      const mins = now.getHours() * 60 + now.getMinutes();
+      const inSlot = sc.daysOfWeek.includes(dow) && sc.timeSlots.some(s => {
+        const [sh, sm] = s.start.split(':').map(Number);
+        const [eh, em] = s.end.split(':').map(Number);
+        return mins >= sh * 60 + sm && mins < eh * 60 + em;
+      });
+      if (inSlot) return { cls: 'badge-ok', label: tr('Active now', 'اکنون فعال') };
+      const nextSlot = sc.timeSlots[0]?.start || '12:00';
+      return { cls: 'badge-warn', label: tr('Outside hours · Next ' + nextSlot, 'خارج از ساعت · بعدی ' + nextSlot) };
+    }
+    function toast(msg) {
+      state.toast = msg;
+      render();
+      setTimeout(() => { state.toast = null; render(); }, 2800);
+    }
+    function calibrateSource(idx) {
+      const s = state.sources[idx];
+      const vram = Math.max(8, Number(s.hw.vramGb) || 24);
+      const gpus = Math.max(1, Number(s.hw.gpuCount) || 1);
+      const tokSec = Math.min(260, Math.round(32 + Math.pow(vram, 0.82) * 1.45));
+      const streams = Math.max(2, Math.min(32, Math.round(vram / 8 + gpus * 1.5)));
+      const hourlyPool = Math.round((tokSec * 3600 * 0.72) / 10000) * 10000;
+      const dailyPool = Math.round((hourlyPool * 13.33) / 50000) * 50000;
+      s.bench = { tokSec, streams, hourlyPool, dailyPool };
+      pushNotif('success', 'health', [
+        `Calibrated ${s.name[0]} (${tokSec} tok/s)`,
+        `کالیبراسیون ${s.name[1]} انجام شد (${tokSec} توکن/ثانیه)`
+      ], [
+        `Hourly pool updated to ${fmtCompact(hourlyPool)} tok/hr across ${streams} streams.`,
+        `سهمیه ساعتی به ${fmtCompact(hourlyPool)} توکن/ساعت در ${streams} جریان به‌روزرسانی شد.`
+      ], 'models');
+      toast(tr(`Calibrated ${loc(s.name)}: ${tokSec} tok/s · ${fmtCompact(hourlyPool)}/hr`, `کالیبره شد: ${tokSec} توکن/ثانیه · ${fmtCompact(hourlyPool)}/ساعت`));
+    }
+    function pushNotif(sev, cat, title, msg, targetPage) {
+      state.notifications.unshift({
+        id: 'n-' + Date.now(),
+        sev, cat, read: false, ts: Date.now(), title, msg, targetPage: targetPage || 'dashboard'
+      });
+    }
+    function markNotifRead(id, goPage) {
+      const n = state.notifications.find(x => x.id === id);
+      if (n) n.read = true;
+      if (goPage) {
+        state.page = goPage;
+        state.notifOpen = false;
+      }
+      render();
+    }
+    function markAllNotifsRead() {
+      state.notifications.forEach(n => n.read = true);
+      toast(tr('All notifications marked as read', 'همه اعلان‌ها خوانده شدند'));
+    }
+    function sendTestNotif() {
+      pushNotif('info', 'system', [
+        'Test alert from On Premise AI v1.2',
+        'اعلان آزمایشی از نسخه ۱.۲'
+      ], [
+        'Live Material Design 3 notification delivery is working properly.',
+        'ارسال زنده اعلان‌ها در متریال دیزاین ۳ با موفقیت انجام شد.'
+      ], 'notifications');
+      toast(tr('Test alert sent', 'اعلان آزمایشی ارسال شد'));
+    }
+    function movePrio(roleId, userId, dir) {
+      const role = state.roles.find(r => r.id === roleId);
+      if (!role || !role.hasLocal) return;
+      const arr = [...role.localPriorityOrder];
+      const i = arr.indexOf(userId);
+      const j = dir === 'up' ? Math.max(0, i - 1) : Math.min(arr.length - 1, i + 1);
+      if (i === j || i === -1) return;
+      const [item] = arr.splice(i, 1);
+      arr.splice(j, 0, item);
+      role.localPriorityOrder = arr;
+      pushNotif('info', 'system', [
+        `Updated local GPU priority in ${role.name[0]}`,
+        `بروزرسانی اولویت GPU محلی در ${role.name[1]}`
+      ], [
+        'Member precedence hierarchy saved for concurrent local inference.',
+        'ترتیب اولویت اعضا برای درخواست‌های هم‌زمان محلی ذخیره شد.'
+      ], 'role-detail');
+      toast(tr('Local GPU priority order updated', 'ترتیب اولویت مدل محلی ذخیره شد'));
+    }
+
+    function svgChart(type, points) {
+      const w = 640, h = 190, padL = 36, padB = 24, padT = 12, padR = 12;
+      const pw = w - padL - padR, ph = h - padT - padB;
+      const max = Math.max(10, ...points);
+      const gx = i => padL + (pw * i) / (points.length - 1);
+      const gy = v => padT + ph * (1 - v / max);
+      if (type === 'donut') {
+        return `<div style="display:flex;align-items:center;gap:24px;justify-content:center;padding:12px 0">
+          <svg width="130" height="130" viewBox="0 0 140 140" style="transform:rotate(-90deg)">
+            <circle cx="70" cy="70" r="52" fill="none" stroke="var(--surface-high)" stroke-width="16"/>
+            <circle cx="70" cy="70" r="52" fill="none" stroke="var(--primary)" stroke-width="16" stroke-dasharray="155 327"/>
+            <circle cx="70" cy="70" r="52" fill="none" stroke="var(--success)" stroke-width="16" stroke-dasharray="102 327" stroke-dashoffset="-158"/>
+            <circle cx="70" cy="70" r="52" fill="none" stroke="var(--violet)" stroke-width="16" stroke-dasharray="62 327" stroke-dashoffset="-264"/>
+          </svg>
+          <div style="font-size:12px;line-height:2">
+            <div><span class="dot dot-ok" style="background:var(--primary)"></span><code>gpt-4o (ASTRA)</code> — 47%</div>
+            <div><span class="dot dot-ok" style="background:var(--success)"></span><code>qwen2.5-32b</code> — 32%</div>
+            <div><span class="dot dot-ok" style="background:var(--violet)"></span><code>claude-sonnet-4</code> — 21%</div>
+          </div>
+        </div>`;
+      }
+      if (type === 'bar') {
+        const bw = Math.max(8, (pw / points.length) * 0.6);
+        const bars = points.map((v, i) => {
+          const bh = Math.max(2, ph * (v / max));
+          return `<rect x="${gx(i) - bw/2}" y="${padT + ph - bh}" width="${bw}" height="${bh}" rx="4" fill="var(--primary)"/>`;
+        }).join('');
+        return `<svg viewBox="0 0 ${w} ${h}" style="width:100%;height:auto">${bars}</svg>`;
+      }
+      const d = points.map((v, i) => `${i === 0 ? 'M' : 'L'} ${gx(i)} ${gy(v)}`).join(' ');
+      return `<svg viewBox="0 0 ${w} ${h}" style="width:100%;height:auto">
+        <path d="${d} L ${gx(points.length-1)} ${gy(0)} L ${gx(0)} ${gy(0)} Z" fill="var(--primary)" opacity="0.14"/>
+        <path d="${d}" fill="none" stroke="var(--primary)" stroke-width="2.5" stroke-linecap="round"/>
+      </svg>`;
+    }
+
+    function renderPage() {
+      if (state.page === 'dashboard') {
+        if (state.persona === 'sara') {
+          return `
+            <div class="header"><div><h1>${tr('Welcome back, Sara Ahmadi', 'خوش آمدید، سارا احمدی')}</h1><p>${tr('Your personal API gateway, assigned AI rules, local compute allowance, and active hours.', 'درگاه API شخصی، قوانین مجاز، سهمیه محلی و ساعات فعال شما.')}</p></div>
+            <button class="btn btn-primary" onclick="state.page='keys';render()">${tr('My API Keys', 'کلیدهای من')}</button></div>
+            <div class="card" style="margin-bottom:16px">
+              <div class="kpi-label">${tr('On-Premise Gateway Base URL', 'نشانی پایه درگاه درون‌سازمانی')}</div>
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;gap:10px">
+                <code style="font-size:13px">https://ai.internal.example/v1</code>
+                <button class="btn" onclick="toast(tr('Base URL copied','نشانی کپی شد'))">${tr('Copy', 'کپی')}</button>
+              </div>
+            </div>
+            <div class="grid g-2">
+              ${state.roles.filter(r => r.memberIds.includes('u-sara')).map(r => {
+                const st = scheduleState(r);
+                const rank = r.hasLocal ? r.localPriorityOrder.indexOf('u-sara') + 1 : 0;
+                return `<div class="card">
+                  <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap">
+                    <div>
+                      <strong>${loc(r.name)}</strong>
+                      ${rank > 0 ? `<span class="badge badge-ok" style="margin-inline-start:6px">${tr('Local Priority #' + rank, 'اولویت محلی #' + rank)}</span>` : ''}
+                      <div style="margin-top:6px"><span class="badge ${st.cls}">${st.label}</span></div>
+                    </div>
+                  </div>
+                  <div style="margin:10px 0">${r.models.map(m => `<span class="chip">${m}</span>`).join('')}</div>
+                  ${r.hasCloud ? `
+                    <div class="kpi-label">${tr(`Cloud spend today: $12.40 / $${r.cloudDaily}.00`, `مصرف ابری امروز: $12.40 از $${r.cloudDaily}`)}</div>
+                    <div class="bar-track"><div class="bar-fill" style="width:50%"></div></div>
+                  ` : ''}
+                  ${r.hasLocal ? `
+                    <div class="kpi-label" style="margin-top:10px">${tr(`Local compute today: 185K / ${fmtCompact(r.localTokDay)} tokens`, `سهمیه محلی امروز: ۱۸۵K از ${fmtCompact(r.localTokDay)} توکن`)}</div>
+                    <div class="bar-track"><div class="bar-fill" style="width:36%;background:var(--success)"></div></div>
+                    <div class="kpi-label" style="margin-top:8px">${tr(`Local compute this hour: 14K / ${fmtCompact(r.localTokHr)} tokens`, `سهمیه محلی این ساعت: ۱۴K از ${fmtCompact(r.localTokHr)} توکن`)}</div>
+                    <div class="bar-track"><div class="bar-fill" style="width:24%;background:var(--success)"></div></div>
+                  ` : ''}
+                </div>`;
+              }).join('')}
+            </div>`;
+        }
+        const online = state.users.filter(u => u.active && u.online).length;
+        const localUnits = state.sources.filter(s => s.type === 'local');
+        const cloudUnits = state.sources.filter(s => s.type === 'internet');
+        const onlineUnits = localUnits.filter(s => s.active && s.healthy);
+        const onlineVram = onlineUnits.reduce((sum, s) => sum + s.hw.vramGb, 0);
+        const usedVram = onlineUnits.reduce((sum, s) => sum + (s.util?.vramUsedGb || 0), 0);
+        const avgGpu = onlineUnits.length ? Math.round(onlineUnits.reduce((sum, s) => sum + (s.util?.gpuPct || 0), 0) / onlineUnits.length) : 0;
+        const vramPct = onlineVram ? Math.round((usedVram / onlineVram) * 100) : 0;
+        const availLocalCount = onlineUnits.reduce((sum, s) => sum + s.models.length, 0);
+        const availCloudCount = cloudUnits.filter(s => s.active && s.healthy).reduce((sum, s) => sum + s.models.length, 0);
+        const visibleUnits = localUnits.filter(u => state.hwFilter === 'all' ? true : state.hwFilter === 'online' ? (u.active && u.healthy) : (!u.active || !u.healthy));
+        const hwCaps = (vram) => vram >= 160
+          ? { max: tr('Up to 70B+ Frontier & Multi-Model', 'تا ۷۰B+ پیشرفته و چندمدلی'), list: [
+              [tr('Frontier Reasoning & Agents', 'استدلال پیشرفته و ایجنت'), '70B–120B+', 'Llama 3.3 70B · DeepSeek R1 70B'],
+              [tr('Coding & Deep Analysis', 'کدنویسی و تحلیل عمیق'), '14B–34B', 'Qwen 2.5 Coder 32B · DeepSeek R1 14B'],
+              [tr('Vision & Document OCR', 'بینایی و تحلیل سند'), '11B–72B VLM', 'Qwen2.5-VL 72B · Llama 3.2 Vision']
+            ]}
+          : vram >= 44
+          ? { max: tr('Up to 32B Coding & Reasoning', 'تا ۳۲B کدنویسی و استدلال'), list: [
+              [tr('Coding & Reasoning', 'کدنویسی و استدلال'), '14B–32B', 'Mistral Small 24B · Qwen 2.5 32B Q4'],
+              [tr('Vision & Document AI', 'بینایی و اسناد'), '7B–12B VLM', 'Qwen2.5-VL 7B · Pixtral 12B'],
+              [tr('Fast Chat & Embeddings', 'چت سریع و امبدینگ'), '≤ 8B', 'Qwen 2.5 7B · BGE-M3']
+            ]}
+          : { max: tr('Up to 14B Fast & 32B (4-bit)', 'تا ۱۴B سریع و ۳۲B فشرده'), list: [
+              [tr('Fast Chat & Autocomplete', 'چت سریع و تکمیل کد'), '3B–8B', 'Qwen 2.5 7B · Llama 3.2 3B'],
+              [tr('Mid-Size Coding & Reasoning', 'کدنویسی میانی'), '14B', 'DeepSeek R1 14B · Qwen Coder 14B'],
+              [tr('Compact Vision & Embeddings', 'بینایی سبک و امبدینگ'), '≤ 11B', 'Qwen2.5-VL 7B · BGE-M3']
+            ]};
+        return `
+          <div class="header">
+            <div><h1>${tr('Resource Overview', 'نمای کلی منابع')}</h1><p>${tr('Monitor available hardware units, live utilization, and the model classes your infrastructure can run.', 'واحدهای سخت‌افزاری، میزان استفاده لحظه‌ای و رده مدل‌هایی که زیرساخت شما قادر به اجرای آن است را رصد کنید.')}</p></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button class="btn btn-tonal" onclick="state.page='models';render()">${tr('Add Hardware', 'افزودن سخت‌افزار')}</button>
+              <button class="btn btn-primary" onclick="state.page='new-role';render()">+ ${tr('New Rule', 'قانون جدید')}</button>
+            </div>
+          </div>
+          <div class="card" style="padding:0;margin-bottom:20px;overflow:hidden">
+            <div class="grid g-4" style="gap:0">
+              <div style="padding:18px 20px;border-inline-end:1px solid var(--outline-subtle)">
+                <div class="kpi-label">${tr('Hardware Fleet', 'ناوگان سخت‌افزاری')}</div>
+                <div class="kpi-val">${onlineUnits.length}<span style="font-size:16px;color:var(--text-muted)">/${localUnits.length}</span> <span style="font-size:12px;color:var(--success);font-weight:600">${tr('online', 'آنلاین')}</span></div>
+                <div class="kpi-sub mono">${onlineUnits.reduce((s,u)=>s+u.hw.gpuCount,0)} GPUs · ${onlineVram} GB VRAM</div>
+              </div>
+              <div style="padding:18px 20px;border-inline-end:1px solid var(--outline-subtle)">
+                <div class="kpi-label">${tr('Live Utilization', 'مصرف لحظه‌ای')}</div>
+                <div class="kpi-val">${avgGpu}% <span style="font-size:12px;color:var(--text-muted);font-weight:500">GPU · ${vramPct}% VRAM</span></div>
+                <div class="bar-track" style="height:6px;margin-top:8px"><div class="bar-fill" style="width:${Math.max(avgGpu, vramPct)}%"></div></div>
+              </div>
+              <div style="padding:18px 20px;border-inline-end:1px solid var(--outline-subtle);cursor:pointer" onclick="state.page='models';render()">
+                <div class="kpi-label">${tr('Available Models', 'مدل‌های در دسترس')}</div>
+                <div class="kpi-val">${availLocalCount + availCloudCount} <span style="font-size:12px;color:var(--text-muted);font-weight:500">${tr('ready', 'آماده')}</span></div>
+                <div class="kpi-sub">${availLocalCount} ${tr('local', 'محلی')} · ${availCloudCount} ${tr('cloud', 'ابری')}</div>
+              </div>
+              <div style="padding:18px 20px;cursor:pointer" onclick="state.page='users';render()">
+                <div class="kpi-label">${tr('Workspace Pulse', 'نبض فضای کاری')}</div>
+                <div class="kpi-val">${online}<span style="font-size:16px;color:var(--text-muted)">/${state.users.filter(u=>u.active).length}</span> <span style="font-size:12px;color:var(--text-muted);font-weight:500">${tr('online', 'آنلاین')}</span></div>
+                <div class="kpi-sub">${state.roles.length} ${tr('active rules', 'قانون فعال')} · $142.80 (7d)</div>
+              </div>
+            </div>
+          </div>
+
+          <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin-bottom:12px;flex-wrap:wrap">
+            <div>
+              <h2 style="margin:0;font-size:18px">${tr('Hardware Units & Model Capabilities', 'واحدهای سخت‌افزاری و توانمندی اجرای مدل')}</h2>
+              <div class="kpi-sub">${tr('Live resource utilization alongside the types of models each hardware unit can run.', 'میزان مصرف لحظه‌ای هر واحد سخت‌افزاری در کنار رده مدل‌هایی که قادر به اجرای آن است.')}</div>
+            </div>
+            <div class="seg">
+              <button class="${state.hwFilter==='all'?'active':''}" onclick="state.hwFilter='all';render()">${tr('All', 'همه')} (${localUnits.length})</button>
+              <button class="${state.hwFilter==='online'?'active':''}" onclick="state.hwFilter='online';render()">${tr('Online', 'آنلاین')} (${onlineUnits.length})</button>
+              <button class="${state.hwFilter==='offline'?'active':''}" onclick="state.hwFilter='offline';render()">${tr('Offline', 'آفلاین')} (${localUnits.length - onlineUnits.length})</button>
+            </div>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:14px;margin-bottom:20px">
+            ${visibleUnits.map(u => {
+              const ok = u.active && u.healthy;
+              const cap = hwCaps(u.hw.vramGb);
+              const uVramPct = u.hw.vramGb ? Math.round(((u.util?.vramUsedGb || 0) / u.hw.vramGb) * 100) : 0;
+              return `<div class="card" style="padding:0;overflow:hidden">
+                <div class="grid g-2" style="gap:0">
+                  <div style="padding:20px;border-inline-end:1px solid var(--outline-subtle);display:flex;flex-direction:column;justify-content:space-between;gap:14px">
+                    <div>
+                      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
+                        <div>
+                          <strong style="font-size:15px">${loc(u.name)}</strong>
+                          <div class="kpi-sub mono">${u.hw.gpuCount}× ${u.hw.gpuModel} · ${u.hw.vramGb} GB VRAM · ${u.hw.cpuCores} vCPU · ${u.hw.ramGb} GB RAM</div>
+                        </div>
+                        <span style="font-size:12px;font-weight:600;color:${ok?'var(--success)':'var(--error)'}">
+                          <span class="dot ${ok?'dot-ok':'dot-err'}"></span>${ok ? tr('Online', 'آنلاین') : tr('Offline', 'آفلاین')}
+                        </span>
+                      </div>
+                      <div style="margin-top:16px;display:flex;flex-direction:column;gap:10px">
+                        <div>
+                          <div style="display:flex;justify-content:space-between;font-size:12px"><span>${tr('Compute (GPU)', 'پردازش (GPU)')}</span><span class="mono">${ok ? u.util.gpuPct + '%' : '0%'}</span></div>
+                          <div class="bar-track" style="height:6px"><div class="bar-fill" style="width:${ok ? u.util.gpuPct : 0}%"></div></div>
+                        </div>
+                        <div>
+                          <div style="display:flex;justify-content:space-between;font-size:12px"><span>${tr('VRAM Memory', 'حافظه VRAM')}</span><span class="mono">${u.util.vramUsedGb} / ${u.hw.vramGb} GB (${uVramPct}%)</span></div>
+                          <div class="bar-track" style="height:6px"><div class="bar-fill" style="width:${uVramPct}%;background:var(--success)"></div></div>
+                        </div>
+                        <div>
+                          <div style="display:flex;justify-content:space-between;font-size:12px"><span>${tr('Host RAM & Streams', 'رم و جریان‌ها')}</span><span class="mono">${u.util.activeStreams}/${u.bench.streams} streams · ${u.util.ramPct}% RAM</span></div>
+                          <div class="bar-track" style="height:6px"><div class="bar-fill" style="width:${ok ? Math.round((u.util.activeStreams / u.bench.streams)*100) : 0}%"></div></div>
+                        </div>
+                      </div>
+                    </div>
+                    <div style="border-top:1px solid var(--outline-subtle);padding-top:12px">
+                      <div class="kpi-sub">${ok ? tr('Currently running', 'در حال اجرا') : tr('Configured (paused)', 'پیکربندی‌شده (متوقف)')} · ${fmtCompact(u.bench.hourlyPool)} tok/hr</div>
+                      <div class="mono" style="font-size:12px;margin-top:4px">${u.models.join('  ·  ')}</div>
+                    </div>
+                  </div>
+                  <div style="padding:20px;background:var(--surface-low);display:flex;flex-direction:column;justify-content:space-between;gap:12px">
+                    <div>
+                      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap">
+                        <span style="font-size:11px;font-weight:700;text-transform:uppercase;color:var(--text-muted)">${tr('What this hardware can run', 'توانمندی اجرای مدل')}</span>
+                        <strong style="color:var(--primary);font-size:13px">${cap.max}</strong>
+                      </div>
+                      <div style="margin-top:12px;border-top:1px solid var(--outline-subtle)">
+                        ${cap.list.map(([lbl, sz, ex]) => `
+                          <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:9px 0;border-bottom:1px solid var(--outline-subtle)">
+                            <div>
+                              <div style="font-size:12.5px;font-weight:600">${lbl}</div>
+                              <div class="kpi-sub mono">${ex}</div>
+                            </div>
+                            <span class="mono" style="font-size:11.5px;font-weight:600;color:var(--text-secondary)">${sz}</span>
+                          </div>`).join('')}
+                      </div>
+                    </div>
+                    <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px">
+                      <span class="kpi-sub">${u.provider}</span>
+                      <button class="btn btn-sm" onclick="state.page='models';render()">${tr('Inspect & calibrate →', 'بررسی و کالیبراسیون ←')}</button>
+                    </div>
+                  </div>
+                </div>
+              </div>`;
+            }).join('')}
+          </div>
+
+          <div class="grid g-2">
+            <div class="card">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+                <strong>${tr('Cloud Providers', 'سرویس‌های ابری')}</strong>
+                <button class="btn btn-sm" onclick="state.page='models';render()">${tr('Manage', 'مدیریت')}</button>
+              </div>
+              ${cloudUnits.map(c => `
+                <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--outline-subtle)">
+                  <div>
+                    <div><span class="dot dot-ok"></span><strong>${loc(c.name)}</strong></div>
+                    <div class="kpi-sub">${c.models.length} ${tr('models ready', 'مدل آماده')} · ${c.provider}</div>
+                  </div>
+                  <span class="mono" style="font-size:12px;font-weight:600">${tr('Online', 'آنلاین')}</span>
+                </div>`).join('')}
+            </div>
+            <div class="card">
+              <div style="font-weight:600;margin-bottom:10px">${tr('7-Day Resource Activity', 'روند ۷ روزه فعالیت منابع')}</div>
+              ${svgChart('area', [18, 26, 22, 35, 42, 38, 54, 49, 62, 58, 70, 66])}
+            </div>
+          </div>`;
+      }
+
+      if (state.page === 'new-role') {
+        const availLocal = state.sources.filter(s => s.type === 'local' && s.active && s.healthy);
+        const availCloud = state.sources.filter(s => s.type === 'internet' && s.active && s.healthy);
+        const offlineSrc = state.sources.filter(s => !s.active || !s.healthy);
+        const totalAvail = availLocal.reduce((n,s)=>n+s.models.length, 0) + availCloud.reduce((n,s)=>n+s.models.length, 0);
+        return `
+          <div class="header">
+            <div>
+              <button class="btn" style="margin-bottom:8px" onclick="state.page='roles';render()">← ${tr('Back to Rules', 'بازگشت به قوانین')}</button>
+              <h1>${tr('Create New Rule', 'ساخت قانون دسترسی جدید')}</h1>
+              <p>${tr('See every model currently available across your local hardware and cloud providers before creating the rule.', 'پیش از ساخت قانون، تمام مدل‌های در دسترس روی سخت‌افزار محلی و سرویس‌های ابری را مشاهده و انتخاب کنید.')}</p>
+            </div>
+          </div>
+          <div class="card" style="margin-bottom:16px">
+            <div style="margin-bottom:16px">
+              <label class="kpi-label" style="display:block;margin-bottom:6px">${tr('Rule Name', 'نام قانون')}</label>
+              <input type="text" style="width:100%;max-width:420px" value="${state.newRoleName}" oninput="state.newRoleName=this.value" placeholder="${tr('e.g. Engineering Hybrid, Research GPU', 'مثلاً مهندسی ترکیبی، پژوهش GPU')}" />
+            </div>
+            <div style="background:var(--surface-low);border:1px solid var(--outline-subtle);border-radius:16px;padding:14px 16px;margin-bottom:16px">
+              <div style="font-weight:700;font-size:13px"><span class="dot dot-ok"></span>${totalAvail} ${tr('models currently available', 'مدل هم‌اکنون در دسترس است')}</div>
+              <div class="kpi-sub" style="margin-top:3px">
+                ${availLocal.reduce((n,s)=>n+s.models.length,0)} ${tr('on local GPU hardware', 'روی سخت‌افزار محلی')} ·
+                ${availCloud.reduce((n,s)=>n+s.models.length,0)} ${tr('via cloud providers', 'از سرویس‌های ابری')}
+                ${offlineSrc.length ? ` · <span style="color:var(--warning)">${offlineSrc.reduce((n,s)=>n+s.models.length,0)} ${tr('currently offline', 'هم‌اکنون آفلاین')}</span>` : ''}
+              </div>
+            </div>
+            <div class="grid g-2">
+              ${[...availLocal, ...availCloud].map(src => `
+                <div style="border:1px solid var(--outline-subtle);border-radius:16px;padding:14px;background:var(--surface-low)">
+                  <div style="margin-bottom:8px">
+                    <div><span class="dot dot-ok"></span><strong style="font-size:13px">${loc(src.name)}</strong></div>
+                    <div class="kpi-sub mono">${src.type==='local' ? `${src.hw.gpuCount}× ${src.hw.gpuModel} · ${fmtCompact(src.bench.hourlyPool)} tok/hr` : src.provider}</div>
+                  </div>
+                  ${src.models.map(m => {
+                    const checked = state.newRoleModels.includes(m);
+                    return `<label style="display:flex;justify-content:space-between;align-items:center;padding:6px 8px;border-radius:10px;cursor:pointer;background:${checked?'var(--surface)':'transparent'};margin-bottom:4px">
+                      <span style="display:flex;align-items:center;gap:8px">
+                        <input type="checkbox" ${checked?'checked':''} onchange="if(this.checked){state.newRoleModels.push('${m}')}else{state.newRoleModels=state.newRoleModels.filter(x=>x!=='${m}')};render()" />
+                        <span class="mono" style="font-size:12px">${m}</span>
+                      </span>
+                      <span style="font-size:11px;color:var(--success);font-weight:600">${tr('Available', 'آماده')}</span>
+                    </label>`;
+                  }).join('')}
+                </div>`).join('')}
+            </div>
+            ${offlineSrc.length ? `
+              <div style="margin-top:14px;padding:12px 14px;border-radius:14px;border:1px dashed var(--outline-subtle);font-size:12px;color:var(--text-muted)">
+                <strong style="color:var(--warning)">${tr('Currently Offline:', 'هم‌اکنون آفلاین:')}</strong>
+                ${offlineSrc.map(s => `${loc(s.name)} (${s.models.join(', ')})`).join(' · ')}
+              </div>` : ''}
+            <div style="margin-top:16px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+              <span class="kpi-sub">${tr('Selected:', 'انتخاب‌شده:')} <strong>${state.newRoleModels.length}</strong> ${tr('available models', 'مدل در دسترس')}</span>
+              <button class="btn btn-primary" onclick="if(!state.newRoleModels.length){toast(tr('Pick at least one model','حداقل یک مدل انتخاب کنید'));return;}state.roles.push({id:'r-'+Date.now(),name:[state.newRoleName.trim()||'New Access Rule',state.newRoleName.trim()||'قانون جدید'],type:'mixed',hasCloud:true,hasLocal:true,models:[...state.newRoleModels],cloudDaily:15,localTier:'standard',localTokHr:40000,localTokDay:500000,rpm:30,groups:1,memberIds:['u-sara'],localPriorityOrder:['u-sara'],schedule:{startDate:'2026-11-10',endDate:'2026-12-10',repeatEnabled:false,daysOfWeek:[6,0,3],timeSlots:[{start:'09:00',end:'18:00'}]},today:'$0 · 0 req',active:true});state.newRoleName='';state.page='roles';toast(tr('Rule created with available models','قانون جدید ایجاد شد'))">${tr('Create Rule', 'ساخت قانون')}</button>
+            </div>
+          </div>`;
+      }
+
+      if (state.page === 'roles') {
+        return `
+          <div class="header">
+            <div><h1>${tr('Rules', 'قوانین دسترسی')}</h1><p>${tr('Click any rule to configure Local Token Tiers, Local-Only Priority Hierarchy, and Start/End Date Weekly Repeat Schedule.', 'برای تنظیم سهمیه توکن محلی، ترتیب اولویت محلی و برنامه تکرار هفتگی روی هر قانون کلیک کنید.')}</p></div>
+            <button class="btn btn-primary" onclick="state.page='new-role';render()">+ ${tr('New Rule', 'قانون جدید')}</button>
+          </div>
+          <div class="card" style="padding:0;overflow-x:auto">
+            <table>
+              <thead><tr>
+                <th>${tr('Rule', 'قانون')}</th>
+                <th>${tr('Models Included', 'مدل‌های مجاز')}</th>
+                <th>${tr('Smart Limits (Cloud / Local)', 'محدودیت هوشمند')}</th>
+                <th>${tr('Schedule', 'زمان‌بندی')}</th>
+                <th>${tr('Users', 'کاربران')}</th>
+                <th>${tr('Status', 'وضعیت')}</th>
+              </tr></thead>
+              <tbody>
+                ${state.roles.map((r, idx) => {
+                  const st = scheduleState(r);
+                  return `<tr class="clickable" onclick="state.selectedRoleId='${r.id}';state.page='role-detail';render()">
+                    <td>
+                      <strong>${loc(r.name)}</strong>
+                      <div class="kpi-sub">${r.type === 'mixed' ? tr('Cloud + Local', 'ابری + محلی') : r.type === 'local' ? tr('Local GPU', 'محلی GPU') : tr('Cloud API', 'ابری')}</div>
+                    </td>
+                    <td>${r.models.map(m => `<span class="chip">${m}</span>`).join('')}</td>
+                    <td class="mono" style="font-size:11.5px">
+                      ${r.hasCloud ? `<div>Cloud: $${r.cloudDaily}/d</div>` : ''}
+                      ${r.hasLocal ? `<div style="color:var(--success)">Local: ${fmtCompact(r.localTokHr)}/hr · ${fmtCompact(r.localTokDay)}/d</div>` : ''}
+                      <div class="kpi-sub">${r.rpm} RPM ${r.hasLocal ? `· ${tr('Priority queue: ' + r.localPriorityOrder.length, 'اولویت محلی: ' + r.localPriorityOrder.length)}` : ''}</div>
+                    </td>
+                    <td>
+                      <span class="badge ${st.cls}">${st.label}</span>
+                      <div class="kpi-sub mono" style="max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${scheduleSummary(r.schedule)}</div>
+                    </td>
+                    <td><strong>${r.memberIds.length}</strong></td>
+                    <td onclick="event.stopPropagation()"><span class="switch ${r.active ? 'on' : ''}" onclick="state.roles[${idx}].active=!state.roles[${idx}].active;toast(tr('Rule status updated','وضعیت قانون تغییر کرد'))"></span></td>
+                  </tr>`;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>`;
+      }
+
+      if (state.page === 'role-detail') {
+        const r = state.roles.find(x => x.id === state.selectedRoleId) || state.roles[2];
+        const totalLocalPool = state.sources.filter(s => s.type === 'local').reduce((sum, s) => sum + s.bench.hourlyPool, 0);
+        const peakLoad = r.localTokHr * Math.max(1, r.memberIds.length);
+        const loadPct = totalLocalPool > 0 ? Math.round((peakLoad / totalLocalPool) * 100) : 0;
+        const st = scheduleState(r);
+        return `
+          <div class="header">
+            <div>
+              <button class="btn" style="margin-bottom:8px" onclick="state.page='roles';render()">← ${tr('Back to Rules', 'بازگشت به قوانین')}</button>
+              <h1>${loc(r.name)}</h1>
+              <p>${scheduleSummary(r.schedule)}</p>
+            </div>
+            <span class="badge ${st.cls}">${st.label}</span>
+          </div>
+
+          ${r.hasLocal ? `
+          <div class="card" style="margin-bottom:16px">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px">
+              <div>
+                <strong>${tr('Local Compute Allowance (No Dollar Limits)', 'سهمیه پردازش محلی (بدون محدودیت دلاری)')}</strong>
+                <div class="kpi-sub">${tr('Choose a simple tier calibrated to your on-premise GPU server pool.', 'یک سطح ساده و شفاف متناسب با ظرفیت سرور محلی انتخاب کنید.')}</div>
+              </div>
+              <div class="seg">
+                ${['light', 'standard', 'power'].map(t => `
+                  <button class="${r.localTier === t ? 'active' : ''}" onclick="const role=state.roles.find(x=>x.id==='${r.id}');role.localTier='${t}';role.localTokHr=${LOCAL_TIERS[t].hr};role.localTokDay=${LOCAL_TIERS[t].day};toast(tr('Updated local compute tier','سطح سهمیه محلی تغییر کرد'))">
+                    ${state.lang === 'fa' ? LOCAL_TIERS[t].fa : LOCAL_TIERS[t].en}
+                  </button>`).join('')}
+              </div>
+            </div>
+            <div class="grid g-3">
+              <div style="background:var(--surface-low);padding:12px;border-radius:12px">
+                <div class="kpi-label">${tr('Per User / Hour', 'سهمیه هر کاربر / ساعت')}</div>
+                <div class="mono" style="font-size:18px;font-weight:700;margin-top:4px">${fmtCompact(r.localTokHr)} tok/hr</div>
+                <div class="kpi-sub">≈ ${Math.round(r.localTokHr / 1400)} ${tr('typical chat turns', 'مکالمه معمول')}</div>
+              </div>
+              <div style="background:var(--surface-low);padding:12px;border-radius:12px">
+                <div class="kpi-label">${tr('Per User / Day', 'سهمیه هر کاربر / روز')}</div>
+                <div class="mono" style="font-size:18px;font-weight:700;margin-top:4px">${fmtCompact(r.localTokDay)} tok/d</div>
+                <div class="kpi-sub">≈ ${Math.round(r.localTokDay / 1400)} ${tr('typical chat turns', 'مکالمه معمول')}</div>
+              </div>
+              <div style="background:var(--surface-low);padding:12px;border-radius:12px">
+                <div class="kpi-label">${tr('Local Server Peak Load', 'بار اوج سرور محلی')}</div>
+                <div class="mono" style="font-size:18px;font-weight:700;margin-top:4px;color:${loadPct > 100 ? 'var(--error)' : loadPct >= 75 ? 'var(--warning)' : 'var(--success)'}">${loadPct}%</div>
+                <div class="bar-track"><div class="bar-fill" style="width:${Math.min(100, loadPct)}%;background:${loadPct > 100 ? 'var(--error)' : loadPct >= 75 ? 'var(--warning)' : 'var(--success)'}"></div></div>
+              </div>
+            </div>
+          </div>` : ''}
+
+          <div class="card" style="margin-bottom:16px">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px">
+              <strong>${tr('Active Timeframe & Recurring Weekly Schedule', 'بازه تاریخی و برنامه تکرار هفتگی')}</strong>
+              <label style="display:inline-flex;align-items:center;gap:8px;font-size:12px;cursor:pointer">
+                <span>${tr('Repeat on specific days & hours', 'تکرار در روزها و ساعات مشخص')}</span>
+                <span class="switch ${r.schedule.repeatEnabled ? 'on' : ''}" onclick="const role=state.roles.find(x=>x.id==='${r.id}');role.schedule.repeatEnabled=!role.schedule.repeatEnabled;render()"></span>
+              </label>
+            </div>
+            <div class="grid g-2">
+              <div>
+                <div class="kpi-label" style="margin-bottom:4px">${tr('Start Date', 'تاریخ شروع')}</div>
+                <input type="date" value="${r.schedule.startDate}" style="width:100%" onchange="state.roles.find(x=>x.id==='${r.id}').schedule.startDate=this.value;render()" />
+              </div>
+              <div>
+                <div class="kpi-label" style="margin-bottom:4px">${tr('End Date', 'تاریخ پایان')}</div>
+                <input type="date" value="${r.schedule.endDate}" style="width:100%" onchange="state.roles.find(x=>x.id==='${r.id}').schedule.endDate=this.value;render()" />
+              </div>
+            </div>
+            ${r.schedule.repeatEnabled ? `
+              <div style="margin-top:14px">
+                <div class="kpi-label">${tr('Active Days of Week', 'روزهای فعال هفته')}</div>
+                <div class="day-grid">
+                  ${WEEKDAYS.map(w => {
+                    const on = r.schedule.daysOfWeek.includes(w.dow);
+                    return `<button type="button" class="day-btn ${on ? 'on' : ''}" onclick="const sc=state.roles.find(x=>x.id==='${r.id}').schedule;sc.daysOfWeek=sc.daysOfWeek.includes(${w.dow})?sc.daysOfWeek.filter(d=>d!==${w.dow}):[...sc.daysOfWeek,${w.dow}];render()">${state.lang === 'fa' ? w.fa : w.en}</button>`;
+                  }).join('')}
+                </div>
+              </div>
+              <div style="margin-top:14px">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+                  <span class="kpi-label">${tr('Daily Active Hours', 'ساعات فعال در روز')}</span>
+                  <button class="btn btn-sm" onclick="state.roles.find(x=>x.id==='${r.id}').schedule.timeSlots.push({start:'18:00',end:'22:00'});render()">+ ${tr('Add Time Window', 'افزودن بازه ساعتی')}</button>
+                </div>
+                ${r.schedule.timeSlots.map((slot, sIdx) => `
+                  <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap">
+                    <span class="kpi-sub">${tr('Window #' + (sIdx + 1), 'بازه #' + (sIdx + 1))}</span>
+                    <input type="time" value="${slot.start}" onchange="state.roles.find(x=>x.id==='${r.id}').schedule.timeSlots[${sIdx}].start=this.value;render()" />
+                    <span>→</span>
+                    <input type="time" value="${slot.end}" onchange="state.roles.find(x=>x.id==='${r.id}').schedule.timeSlots[${sIdx}].end=this.value;render()" />
+                    ${r.schedule.timeSlots.length > 1 ? `<button class="btn btn-sm" onclick="state.roles.find(x=>x.id==='${r.id}').schedule.timeSlots.splice(${sIdx},1);render()">×</button>` : ''}
+                  </div>`).join('')}
+              </div>
+            ` : ''}
+          </div>
+
+          ${r.hasLocal ? `
+          <div class="card">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
+              <strong>${tr('Local Model Priority Order', 'ترتیب اولویت در مدل‌های محلی')}</strong>
+              <span class="badge badge-ok">${tr('Applies to Local Models Only', 'فقط برای مدل‌های محلی')}</span>
+            </div>
+            <p class="kpi-sub" style="margin-bottom:12px">${tr('Reorder users so the local GPU server knows who gets precedence when multiple members request local models simultaneously.', 'ترتیب کاربران را مشخص کنید تا هنگام درخواست هم‌زمان در مدل‌های محلی، سرور GPU اولویت اجرا را بداند.')}</p>
+            ${r.localPriorityOrder.map((uid, idx) => {
+              const u = state.users.find(x => x.id === uid);
+              if (!u) return '';
+              return `<div class="prio-item">
+                <div style="display:flex;align-items:center;gap:10px">
+                  <span class="rank-pill ${idx === 0 ? 'top' : ''}">#${idx + 1}</span>
+                  <div>
+                    <strong>${loc(u.name)}</strong> ${idx === 0 ? `<span style="font-size:11px;color:var(--primary)">· ${tr('Highest priority', 'بالاترین اولویت')}</span>` : ''}
+                    <div class="kpi-sub mono">${u.email}</div>
+                  </div>
+                </div>
+                <div style="display:flex;gap:6px">
+                  <button class="btn btn-sm" ${idx === 0 ? 'disabled' : ''} onclick="movePrio('${r.id}','${uid}','up')">↑</button>
+                  <button class="btn btn-sm" ${idx === r.localPriorityOrder.length - 1 ? 'disabled' : ''} onclick="movePrio('${r.id}','${uid}','down')">↓</button>
+                </div>
+              </div>`;
+            }).join('')}
+          </div>` : `
+          <div class="card">
+            <div class="kpi-sub">${tr('Cloud-only rule — local GPU priority queue does not apply to cloud API providers.', 'قانون کاملاً ابری — صف اولویت GPU محلی تنها برای مدل‌های محلی اعمال می‌شود.')}</div>
+          </div>`}
+        `;
+      }
+
+      if (state.page === 'users') {
+        return `
+          <div class="header">
+            <div><h1>${tr('Users', 'کاربران')}</h1><p>${tr('Real-time Online/Offline status badges, live-ticking last activity timestamps, 2FA, and instant access revoke toggle.', 'نشانگر زنده آنلاین/آفلاین، زمان آخرین فعالیت لحظه‌ای، احراز دومرحله‌ای و کلید لغو دسترسی.')}</p></div>
+          </div>
+          <div class="card" style="padding:0;overflow-x:auto">
+            <table>
+              <thead><tr>
+                <th>${tr('User', 'کاربر')}</th>
+                <th>${tr('Status & Activity', 'وضعیت و آخرین فعالیت')}</th>
+                <th>${tr('Group', 'گروه')}</th>
+                <th>${tr('Rule', 'سطح')}</th>
+                <th>2FA</th>
+                <th>${tr('Master Access', 'دسترسی')}</th>
+              </tr></thead>
+              <tbody>
+                ${state.users.map((u, idx) => {
+                  const grp = state.groups.find(g => g.id === u.groupId);
+                  return `<tr class="clickable" onclick="state.selectedUserId='${u.id}';state.page='user-detail';render()">
+                    <td><strong>${loc(u.name)}</strong><div class="kpi-sub mono">${u.email}</div></td>
+                    <td>${presenceHtml(u, false)}</td>
+                    <td>${grp ? (state.lang==='fa'?grp.fa:grp.en) : '-'}</td>
+                    <td>${u.role}</td>
+                    <td>${u.mfa ? tr('Enabled', 'فعال') : tr('Off', 'خاموش')}</td>
+                    <td onclick="event.stopPropagation()">
+                      <span class="switch ${u.active ? 'on' : ''}" onclick="state.users[${idx}].active=!state.users[${idx}].active;if(!state.users[${idx}].active)state.users[${idx}].online=false;toast(state.users[${idx}].active?tr('Access enabled','دسترسی فعال شد'):tr('Access revoked','دسترسی لغو شد'))"></span>
+                    </td>
+                  </tr>`;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>`;
+      }
+
+      if (state.page === 'user-detail') {
+        const u = state.users.find(x => x.id === state.selectedUserId) || state.users[2];
+        const idx = state.users.indexOf(u);
+        const seriesMap = { '1m': [2,4,3,6,5,4], '5m': [5,8,6,11,9,14,12], '15m': [12,18,15,24,20,28,22], '1h': [14,22,19,31,26,38,34,42,39,48], '24h': [30,45,38,62,74,69,85,92], '7d': [120,145,132,198,210,185,240] };
+        return `
+          <div class="header">
+            <div>
+              <button class="btn" style="margin-bottom:8px" onclick="state.page='users';render()">← ${tr('Back to Users', 'بازگشت به کاربران')}</button>
+              <h1>${loc(u.name)}</h1>
+              <p class="mono">${u.email}</p>
+            </div>
+          </div>
+          <div class="grid g-4" style="margin-bottom:16px">
+            <div class="card"><div class="kpi-label" style="margin-bottom:6px">${tr('Live Presence & Activity', 'وضعیت لحظه‌ای و فعالیت')}</div>${presenceHtml(u, true)}</div>
+            <div class="card"><div class="kpi-label">${tr('Account Rule', 'سطح حساب')}</div><div style="margin-top:6px;font-weight:700">${u.role}</div></div>
+            <div class="card" style="display:flex;justify-content:space-between;align-items:center"><div><div class="kpi-label">2FA</div><strong>${u.mfa ? tr('Enabled','فعال') : tr('Off','خاموش')}</strong></div><span class="switch ${u.mfa?'on':''}" onclick="state.users[${idx}].mfa=!state.users[${idx}].mfa;toast(tr('2FA updated','وضعیت 2FA تغییر کرد'))"></span></div>
+            <div class="card" style="display:flex;justify-content:space-between;align-items:center"><div><div class="kpi-label">${tr('Master Access','دسترسی کل')}</div><strong>${u.active ? tr('Active','فعال') : tr('Revoked','مسدود')}</strong></div><span class="switch ${u.active?'on':''}" onclick="state.users[${idx}].active=!state.users[${idx}].active;if(!state.users[${idx}].active)state.users[${idx}].online=false;toast(tr('Access updated','دسترسی تغییر کرد'))"></span></div>
+          </div>
+          <div class="card">
+            <div class="toolbar" style="justify-content:space-between">
+              <select onchange="state.userPeriod=this.value;render()">
+                ${['1m','5m','15m','1h','24h','7d'].map(p => `<option value="${p}" ${state.userPeriod===p?'selected':''}>${tr('Last '+p, 'بازه '+p)}</option>`).join('')}
+              </select>
+              <div class="seg">
+                ${['area','bar','donut'].map(t => `<button class="${state.userChartType===t?'active':''}" onclick="state.userChartType='${t}';render()">${t.toUpperCase()}</button>`).join('')}
+              </div>
+            </div>
+            ${svgChart(state.userChartType, seriesMap[state.userPeriod] || seriesMap['1h'])}
+          </div>`;
+      }
+
+      if (state.page === 'models') {
+        return `
+          <div class="header">
+            <div><h1>${tr('Models', 'مدل‌ها و منابع')}</h1><p>${tr('Calibrate local GPU hardware specs into hourly & daily token pools (no dollar limits on local models).', 'سخت‌افزار سرورهای محلی GPU را کالیبره کنید تا سهمیه ساعتی و روزانه توکن (بدون دلار) محاسبه شود.')}</p></div>
+          </div>
+          <div class="grid g-2">
+            ${state.sources.map((s, idx) => `
+              <div class="card">
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+                  <div>
+                    <span class="dot ${s.healthy && s.active ? 'dot-ok' : !s.healthy ? 'dot-err' : 'dot-off'}"></span>
+                    <strong>${loc(s.name)}</strong>
+                    <div class="kpi-sub mono">${s.provider} · ${s.url}</div>
+                  </div>
+                  <span class="switch ${s.active?'on':''}" onclick="state.sources[${idx}].active=!state.sources[${idx}].active;toast(tr('Source status updated','وضعیت منبع تغییر کرد'))"></span>
+                </div>
+                <div style="margin-top:12px">${s.models.map(m => `<span class="chip">${m}</span>`).join('')}</div>
+                ${s.type === 'local' ? `
+                  <div style="margin-top:14px;padding:12px;border-radius:12px;background:var(--surface-low)">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+                      <span style="font-size:12px;font-weight:600">${s.hw.gpuCount}× ${s.hw.gpuModel} (${s.hw.vramGb} GB VRAM)</span>
+                      <button class="btn btn-sm btn-primary" onclick="calibrateSource(${idx})">${tr('Run Capacity Test', 'اجرای آزمون ظرفیت')}</button>
+                    </div>
+                    <div class="kpi-sub mono" style="margin-top:6px;color:var(--success)">
+                      ${s.bench.tokSec} tok/s · ${s.bench.streams} ${tr('streams', 'جریان')} · ${fmtCompact(s.bench.hourlyPool)}${tr('/hr', '/ساعت')} · ${fmtCompact(s.bench.dailyPool)}${tr('/d', '/روز')}
+                    </div>
+                  </div>
+                ` : ''}
+              </div>`).join('')}
+          </div>`;
+      }
+
+      if (state.page === 'notifications') {
+        const list = state.notifFilter === 'unread' ? state.notifications.filter(n => !n.read) : state.notifications;
+        return `
+          <div class="header">
+            <div><h1>${tr('Notifications', 'اعلان‌ها')}</h1><p>${tr('Real-time alerts for local GPU health, daily spend caps, schedule windows, and security.', 'اعلان‌های زنده سلامت سرورهای محلی، سقف مصرف روزانه، بازه‌های زمانی و امنیت.')}</p></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button class="btn btn-tonal" onclick="sendTestNotif()">${tr('Send test alert', 'ارسال اعلان آزمایشی')}</button>
+              <button class="btn" onclick="markAllNotifsRead()">${tr('Mark all read', 'خواندن همه')}</button>
+            </div>
+          </div>
+          <div class="toolbar">
+            <div class="seg">
+              <button class="${state.notifFilter==='all'?'active':''}" onclick="state.notifFilter='all';render()">${tr('All', 'همه')} (${state.notifications.length})</button>
+              <button class="${state.notifFilter==='unread'?'active':''}" onclick="state.notifFilter='unread';render()">${tr('Unread', 'خوانده‌نشده')} (${state.notifications.filter(n=>!n.read).length})</button>
+            </div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:10px">
+            ${list.length === 0 ? `<div class="card"><div class="kpi-sub">${tr('All caught up — no unread notifications.', 'همه اعلان‌ها خوانده شده‌اند.')}</div></div>` : list.map(n => `
+              <div class="notif-card ${n.read ? '' : 'unread'}">
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
+                  <div>
+                    <span class="badge ${n.sev==='error'?'badge-err':n.sev==='warning'?'badge-warn':n.sev==='success'?'badge-ok':'badge-primary'}">${n.cat.toUpperCase()}</span>
+                    <strong style="margin-inline-start:8px">${loc(n.title)}</strong>
+                    <p style="margin:6px 0 0;color:var(--text-secondary);font-size:12.5px">${loc(n.msg)}</p>
+                    <div class="kpi-sub mono" style="margin-top:6px">${fmtRel(n.ts)}</div>
+                  </div>
+                  <div style="display:flex;gap:6px;flex-shrink:0">
+                    <button class="btn btn-sm btn-tonal" onclick="markNotifRead('${n.id}','${n.targetPage}')">${tr('Inspect', 'بررسی')}</button>
+                    ${!n.read ? `<button class="btn btn-sm" onclick="markNotifRead('${n.id}')">${tr('Read', 'خوانده شد')}</button>` : ''}
+                  </div>
+                </div>
+              </div>
+            `).join('')}
+          </div>`;
+      }
+
+      return `
+        <div class="header"><div><h1>${tr('Workspace Section', 'بخش محیط کار')}</h1><p>${tr('All 9 Settings sections, Activity Log, and My Keys + Use Key CLI guides are fully interactive in the live React app.', 'تمام ۹ بخش تنظیمات، گزارش رویدادها و راهنمای اتصال کلیدها در نسخه React کاملاً فعال هستند.')}</p></div></div>
+        <div class="card"><p style="margin:0;color:var(--text-secondary)">${tr('Use the sidebar to explore Dashboard, Rules (Local Token Tiers, Local-Only Priority Order, Weekly Repeat Schedule), Models (Local GPU Capacity Test), Users (real-time Online/Offline badges), and Notifications.', 'از منوی کناری برای بررسی داشبورد، قوانین، مدل‌ها، کاربران و اعلان‌ها استفاده کنید.')}</p></div>`;
+    }
+
+    function renderNotifDrawer() {
+      if (!state.notifOpen) return '';
+      const unread = state.notifications.filter(n => !n.read).length;
+      const list = state.notifFilter === 'unread' ? state.notifications.filter(n => !n.read) : state.notifications;
+      return `
+        <div class="drawer-backdrop" onclick="state.notifOpen=false;render()">
+          <aside class="drawer" onclick="event.stopPropagation()">
+            <div class="drawer-head">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+                <div>
+                  <strong style="font-size:16px">${tr('Notifications', 'اعلان‌ها')}</strong>
+                  <div class="kpi-sub">${unread} ${tr('unread', 'خوانده‌نشده')}</div>
+                </div>
+                <button class="btn btn-sm" onclick="state.notifOpen=false;render()">✕</button>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:12px">
+                <div class="seg">
+                  <button class="${state.notifFilter==='all'?'active':''}" onclick="state.notifFilter='all';render()">${tr('All', 'همه')}</button>
+                  <button class="${state.notifFilter==='unread'?'active':''}" onclick="state.notifFilter='unread';render()">${tr('Unread', 'خوانده‌نشده')}</button>
+                </div>
+                <button class="btn btn-sm" onclick="markAllNotifsRead()">${tr('Mark all read', 'خواندن همه')}</button>
+              </div>
+            </div>
+            <div class="drawer-body">
+              ${list.map(n => `
+                <div class="notif-card ${n.read ? '' : 'unread'}">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+                    <span class="badge ${n.sev==='error'?'badge-err':n.sev==='warning'?'badge-warn':n.sev==='success'?'badge-ok':'badge-primary'}">${n.cat}</span>
+                    <span class="kpi-sub mono">${fmtRel(n.ts)}</span>
+                  </div>
+                  <div style="font-weight:600;margin-top:6px;font-size:13px">${loc(n.title)}</div>
+                  <div style="color:var(--text-secondary);font-size:12px;margin-top:3px">${loc(n.msg)}</div>
+                  <div style="margin-top:10px;display:flex;gap:6px">
+                    <button class="btn btn-sm btn-tonal" onclick="markNotifRead('${n.id}','${n.targetPage}')">${tr('Open', 'مشاهده')}</button>
+                    ${!n.read ? `<button class="btn btn-sm" onclick="markNotifRead('${n.id}')">${tr('Mark read', 'خوانده شد')}</button>` : ''}
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+            <div style="padding:12px 18px;border-top:1px solid var(--outline-subtle);display:flex;justify-content:space-between;gap:8px">
+              <button class="btn btn-sm btn-tonal" onclick="sendTestNotif()">${tr('Send test alert', 'اعلان آزمایشی')}</button>
+              <button class="btn btn-sm btn-primary" onclick="state.page='notifications';state.notifOpen=false;render()">${tr('View all', 'مشاهده همه')}</button>
+            </div>
+          </aside>
+        </div>`;
+    }
+
+    function render() {
+      document.documentElement.lang = state.lang;
+      document.documentElement.dir = state.lang === 'fa' ? 'rtl' : 'ltr';
+      document.documentElement.classList.toggle('dark', state.dark);
+
+      const unreadCount = state.notifications.filter(n => !n.read).length;
+      const navItems = state.persona === 'admin'
+        ? [
+            ['dashboard', tr('Dashboard', 'داشبورد')],
+            ['roles', tr('Rules', 'قوانین')],
+            ['models', tr('Models', 'مدل‌ها')],
+            ['users', tr('Users', 'کاربران')],
+            ['notifications', tr('Notifications', 'اعلان‌ها'), unreadCount],
+            ['settings', tr('Settings', 'تنظیمات')]
+          ]
+        : [
+            ['dashboard', tr('My Home', 'خانه من')],
+            ['keys', tr('My API Keys', 'کلیدهای من')],
+            ['notifications', tr('Notifications', 'اعلان‌ها'), unreadCount]
+          ];
+
+      document.getElementById('root').innerHTML = `
+        <div class="app">
+          <aside class="sidebar">
+            <div class="brand">
+              <div class="brand-mark">AI</div>
+              <div><div class="brand-title">On Premise AI</div><div class="brand-sub">${tr('Material Design 3 · v1.2', 'متریال دیزاین ۳ · نسخه ۱.۲')}</div></div>
+            </div>
+            <nav class="nav">
+              ${navItems.map(([id, label, badge]) => `<button class="${state.page===id || (id==='users' && state.page==='user-detail') || (id==='roles' && state.page==='role-detail') ? 'active' : ''}" onclick="state.page='${id}';render()"><span>${label}</span>${badge > 0 ? `<span class="nav-badge">${badge}</span>` : ''}</button>`).join('')}
+            </nav>
+            <div class="sidebar-footer">
+              <div class="row-btns">
+                <button class="btn" style="flex:1" onclick="state.lang=state.lang==='en'?'fa':'en';render()">${state.lang==='en'?'فارسی':'English'}</button>
+                <button class="btn" style="flex:1" onclick="state.dark=!state.dark;render()">${state.dark?tr('Light','روشن'):tr('Dark','تیره')}</button>
+              </div>
+              <button class="btn btn-tonal" onclick="state.persona=state.persona==='admin'?'sara':'admin';state.page='dashboard';render()">
+                ${state.persona==='admin' ? tr('Switch to User View (Sara)', 'نمای کاربر عادی (سارا)') : tr('Switch to Admin View', 'بازگشت به نمای مدیر')}
+              </button>
+              <div class="release-tag">Release v1.2 · Material Design 3</div>
+            </div>
+          </aside>
+          <div class="content-col">
+            <header class="topbar">
+              <div style="font-size:12.5px;color:var(--text-secondary);font-weight:600">${tr('On Premise AI Control Plane', 'کنترل‌پنل هوش مصنوعی درون‌سازمانی')}</div>
+              <div style="display:flex;align-items:center;gap:10px">
+                <button class="icon-btn" aria-label="${tr('Notifications', 'اعلان‌ها')}" onclick="state.notifOpen=true;render()">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+                  ${unreadCount > 0 ? `<span class="bell-count">${unreadCount}</span>` : ''}
+                </button>
+              </div>
+            </header>
+            <main class="main">${renderPage()}</main>
+          </div>
+        </div>
+        ${renderNotifDrawer()}
+        ${state.toast ? `<div class="toast">${state.toast}</div>` : ''}
+      `;
+    }
+    render();
+    setInterval(() => {
+      if (state.page === 'users' || state.page === 'user-detail') render();
+    }, 5000);
+  </script>
+</body>
+</html>
