@@ -7,28 +7,34 @@ import type {
   AuditEvent,
   ChartGranularity,
   ChartMetric,
+  CloudAuthMethod,
   DistributionDimension,
   Lang,
   LocalCapacityBenchmark,
-  LocalHardwareSpec,
   LocalLimitTier,
   LocalRoleLimits,
+  ModelBudgetLimit,
   ModelSource,
-  NotificationAudience,
-  NotificationCategory,
-  NotificationItem,
-  NotificationPreferences,
-  NotificationSeverity,
   PeriodPreset,
   RoleAssignmentRule,
   RoleMembership,
   RoleSchedule,
-  RouteState,
+  ScheduleCondition,
   TimeWindowSlot,
   UsageRecord,
   User,
 } from './types.ts';
-import { formatIsoDateShort, pickText, t, WEEKDAY_LABELS, WEEKDAY_ORDER } from './i18n.ts';
+import {
+  ACCOUNT_ROLE_LABELS,
+  formatDate,
+  formatIsoDateShort,
+  formatRelativeTime,
+  formatUsd,
+  pickText,
+  t,
+  WEEKDAY_LABELS,
+  WEEKDAY_ORDER,
+} from './i18n.ts';
 
 export function unique<T>(items: T[]): T[] {
   return [...new Set(items)];
@@ -142,7 +148,26 @@ export function getActiveRolesForUser(
   return db.roles.filter((r) => isActiveMember(db, userId, r.id, now));
 }
 
+export function getKeyRuleIds(key: ApiKey): string[] {
+  if (key.ruleModels && Object.keys(key.ruleModels).length > 0) {
+    return Object.keys(key.ruleModels);
+  }
+  return key.roleId ? [key.roleId] : [];
+}
+
 export function getKeyModels(db: AppDatabase, key: ApiKey): string[] {
+  if (key.ruleModels && Object.keys(key.ruleModels).length > 0) {
+    const allowed: string[] = [];
+    for (const [rId, selectedIds] of Object.entries(key.ruleModels)) {
+      const role = db.roles.find((r) => r.id === rId);
+      if (!role) continue;
+      const roleModels = getRoleModels(db, role);
+      for (const mId of selectedIds) {
+        if (roleModels.includes(mId)) allowed.push(mId);
+      }
+    }
+    return unique(allowed);
+  }
   const role = db.roles.find((r) => r.id === key.roleId);
   if (!role) return [];
   const allowed = getRoleModels(db, role);
@@ -156,7 +181,9 @@ export function getKeyState(
 ): 'active' | 'expired' | 'revoked' | 'paused' {
   if (!key.active) return 'revoked';
   if (key.expires && key.expires < now) return 'expired';
-  if (!isActiveMember(db, key.user, key.roleId, now) || !getKeyModels(db, key).length) {
+  const ruleIds = getKeyRuleIds(key);
+  const anyActiveRule = ruleIds.some((rId) => isActiveMember(db, key.user, rId, now));
+  if (!anyActiveRule || !getKeyModels(db, key).length) {
     return 'paused';
   }
   return 'active';
@@ -237,83 +264,8 @@ export function getMemberLocalTokens(
 }
 
 /* ============================================================
-   LOCAL HARDWARE PROFILES, CAPACITY BENCHMARK & TOKEN TIERS
+   LOCAL CAPACITY BENCHMARK & TOKEN TIERS
    ============================================================ */
-
-export interface HardwarePreset {
-  id: NonNullable<LocalHardwareSpec['presetId']>;
-  label: [string, string];
-  subtitle: [string, string];
-  spec: LocalHardwareSpec;
-}
-
-export const HARDWARE_PRESETS: HardwarePreset[] = [
-  {
-    id: 'workstation-24',
-    label: ['Workstation GPU · 24 GB VRAM', 'ورک‌استیشن GPU · ۲۴ گیگابایت VRAM'],
-    subtitle: ['1× RTX 4090 · 16 vCPU · 64 GB RAM', '۱× RTX 4090 · ۱۶ هسته · ۶۴ گیگ رم'],
-    spec: {
-      presetId: 'workstation-24',
-      gpuModel: 'NVIDIA RTX 4090 24GB',
-      gpuCount: 1,
-      vramGb: 24,
-      cpuCores: 16,
-      ramGb: 64,
-    },
-  },
-  {
-    id: 'dual-48',
-    label: ['Dual GPU Server · 48 GB VRAM', 'سرور دوگانه GPU · ۴۸ گیگابایت VRAM'],
-    subtitle: ['2× RTX 4090 / A6000 · 32 vCPU · 128 GB RAM', '۲× RTX 4090 / A6000 · ۳۲ هسته · ۱۲۸ گیگ رم'],
-    spec: {
-      presetId: 'dual-48',
-      gpuModel: 'NVIDIA RTX A6000 48GB',
-      gpuCount: 2,
-      vramGb: 48,
-      cpuCores: 32,
-      ramGb: 128,
-    },
-  },
-  {
-    id: 'enterprise-80',
-    label: ['Enterprise GPU · 80 GB VRAM', 'سرور سازمانی GPU · ۸۰ گیگابایت VRAM'],
-    subtitle: ['1× NVIDIA H100 / A100 · 32 vCPU · 256 GB RAM', '۱× NVIDIA H100 / A100 · ۳۲ هسته · ۲۵۶ گیگ رم'],
-    spec: {
-      presetId: 'enterprise-80',
-      gpuModel: 'NVIDIA H100 80GB',
-      gpuCount: 1,
-      vramGb: 80,
-      cpuCores: 32,
-      ramGb: 256,
-    },
-  },
-  {
-    id: 'cluster-320',
-    label: ['Multi-GPU Rack · 320 GB VRAM', 'کلاستر چندکارت GPU · ۳۲۰ گیگابایت VRAM'],
-    subtitle: ['4× NVIDIA H100 80GB · 64 vCPU · 512 GB RAM', '۴× NVIDIA H100 80GB · ۶۴ هسته · ۵۱۲ گیگ رم'],
-    spec: {
-      presetId: 'cluster-320',
-      gpuModel: 'NVIDIA H100 80GB',
-      gpuCount: 4,
-      vramGb: 320,
-      cpuCores: 64,
-      ramGb: 512,
-    },
-  },
-  {
-    id: 'cpu-64',
-    label: ['CPU-Only Node · 64 GB RAM', 'نود بدون GPU (فقط CPU) · ۶۴ گیگ رم'],
-    subtitle: ['No GPU · 32 vCPU · 64 GB RAM', 'بدون GPU · ۳۲ هسته · ۶۴ گیگ رم'],
-    spec: {
-      presetId: 'cpu-64',
-      gpuModel: 'CPU-Only (AVX-512)',
-      gpuCount: 0,
-      vramGb: 0,
-      cpuCores: 32,
-      ramGb: 64,
-    },
-  },
-];
 
 export const LOCAL_LIMIT_TIERS: Record<
   Exclude<LocalLimitTier, 'custom'>,
@@ -365,41 +317,34 @@ export function estimateTypicalTurns(tokensPerDay: number | null | undefined): n
 }
 
 /**
- * Deterministic hardware-to-capacity estimator used during the 1-click Local Capacity Test.
- * Computes sustainable throughput (tokens/sec), safe concurrent streams, and hourly/daily server token pools.
+ * Deterministic server capacity estimator used during the Local Capacity Test.
+ * Computes sustainable throughput (tokens/sec), safe concurrent streams, and hourly/daily server token pools
+ * from runtime engine, target concurrency, and active model count.
  */
-export function estimateLocalCapacityFromHardware(
-  spec: LocalHardwareSpec,
+export function estimateLocalCapacity(
+  provider = 'vLLM',
   modelCount = 1,
+  concurrency = 6,
   now = Date.now()
 ): LocalCapacityBenchmark {
-  const vram = Math.max(0, Number(spec.vramGb) || 0);
-  const gpus = Math.max(0, Number(spec.gpuCount) || 0);
-  const cores = Math.max(2, Number(spec.cpuCores) || 8);
-  const ram = Math.max(8, Number(spec.ramGb) || 32);
-  const multiModelPenalty = modelCount > 2 ? 0.88 : modelCount === 2 ? 0.94 : 1;
+  const normalized = provider.toLowerCase();
+  const baseEngineTps = normalized.includes('vllm') || normalized.includes('sglang')
+    ? 140
+    : normalized.includes('tgi')
+    ? 110
+    : normalized.includes('ollama')
+    ? 72
+    : 64;
+  const safeConc = Math.max(1, Math.min(32, Math.round(Number(concurrency) || 6)));
+  const multiModelFactor = modelCount > 2 ? 0.9 : modelCount === 2 ? 0.95 : 1;
+  const concurrencyBoost = 0.72 + Math.min(safeConc, 16) * 0.055;
 
-  let tokensPerSec: number;
-  let maxConcurrentStreams: number;
-
-  if (vram > 0 && gpus > 0) {
-    // Realistic on-prem inference scaling: ~2.1 tok/s per GB of VRAM with diminishing returns at cluster scale
-    const baseTps = Math.min(260, Math.round(32 + Math.pow(vram, 0.82) * 1.48 * multiModelPenalty));
-    tokensPerSec = Math.max(18, baseTps);
-    maxConcurrentStreams = Math.max(
-      2,
-      Math.min(32, Math.round((vram / 8 + gpus * 1.5) * multiModelPenalty))
-    );
-  } else {
-    // CPU-only inference
-    tokensPerSec = Math.max(6, Math.min(28, Math.round((cores * 0.45 + ram * 0.08) * multiModelPenalty)));
-    maxConcurrentStreams = Math.max(1, Math.min(4, Math.floor(cores / 12) + 1));
-  }
+  const tokensPerSec = Math.max(24, Math.min(280, Math.round(baseEngineTps * concurrencyBoost * multiModelFactor)));
+  const maxConcurrentStreams = safeConc;
 
   // Sustainable hourly token pool assumes ~72% duty cycle across safe utilization
   const rawHourly = tokensPerSec * 3600 * 0.72;
-  const hourlyTokenPool = Math.max(20_000, Math.round(rawHourly / 10_000) * 10_000);
-  // Daily pool assumes ~13.3 active operating hours of sustainable load
+  const hourlyTokenPool = Math.max(40_000, Math.round(rawHourly / 10_000) * 10_000);
   const dailyTokenPool = Math.round((hourlyTokenPool * 13.33) / 50_000) * 50_000;
 
   return {
@@ -438,10 +383,7 @@ export function computeLocalCapacityLoad(
   for (const src of localSources) {
     const bench =
       src.capacityBenchmark ||
-      estimateLocalCapacityFromHardware(
-        src.hardwareSpec || HARDWARE_PRESETS[0].spec,
-        src.models.length
-      );
+      estimateLocalCapacity(src.provider, src.models.length, src.concurrency);
     serverHourlyPool += bench.hourlyTokenPool;
     serverDailyPool += bench.dailyTokenPool;
     serverMaxConcurrent += bench.maxConcurrentStreams;
@@ -500,7 +442,148 @@ export function movePriorityItem(
 }
 
 /* ============================================================
-   ROLE CALENDAR TIMEFRAME & RECURRING WEEKLY SCHEDULE ENGINE
+   TIERED MEMBER PRIORITY (SUPPORTS TIES — CLOUD & LOCAL) (v1.3)
+   ============================================================ */
+
+export function normalizeTierRanks(tiers: Record<string, number>): Record<string, number> {
+  const entries = Object.entries(tiers).filter(([, rank]) => Number.isFinite(rank) && rank >= 1);
+  if (entries.length === 0) return {};
+  const uniqueRanks = [...new Set(entries.map(([, r]) => Math.floor(r)))].sort((a, b) => a - b);
+  const rankMap = new Map<number, number>();
+  uniqueRanks.forEach((raw, idx) => rankMap.set(raw, idx + 1));
+  const out: Record<string, number> = {};
+  for (const [uid, raw] of entries) {
+    out[uid] = rankMap.get(Math.floor(raw)) ?? 1;
+  }
+  return out;
+}
+
+export function reconcileMemberPriorityTiers(
+  matchedUserIds: string[],
+  previousTiers?: Record<string, number>,
+  legacyOrder?: string[]
+): Record<string, number> {
+  const result: Record<string, number> = {};
+  let maxRank = 0;
+
+  if (previousTiers && Object.keys(previousTiers).length > 0) {
+    for (const uid of matchedUserIds) {
+      if (previousTiers[uid] && previousTiers[uid] >= 1) {
+        result[uid] = Math.floor(previousTiers[uid]);
+        if (result[uid] > maxRank) maxRank = result[uid];
+      }
+    }
+  } else if (legacyOrder && legacyOrder.length > 0) {
+    let rank = 1;
+    for (const uid of legacyOrder) {
+      if (matchedUserIds.includes(uid)) {
+        result[uid] = rank++;
+        maxRank = result[uid];
+      }
+    }
+  }
+
+  const nextRank = maxRank > 0 ? maxRank + 1 : 1;
+  for (const uid of matchedUserIds) {
+    if (!result[uid]) {
+      result[uid] = nextRank;
+    }
+  }
+  return normalizeTierRanks(result);
+}
+
+export function setMemberPriorityTier(
+  tiers: Record<string, number>,
+  userId: string,
+  newRank: number
+): Record<string, number> {
+  const clamped = Math.max(1, Math.floor(newRank));
+  return normalizeTierRanks({ ...tiers, [userId]: clamped });
+}
+
+export interface PriorityTierGroup {
+  rank: number;
+  userIds: string[];
+}
+
+export function groupMembersByPriorityTier(
+  tiers: Record<string, number>,
+  matchedUserIds: string[]
+): PriorityTierGroup[] {
+  const reconciled = reconcileMemberPriorityTiers(matchedUserIds, tiers);
+  const map = new Map<number, string[]>();
+  for (const uid of matchedUserIds) {
+    const r = reconciled[uid] || 1;
+    const list = map.get(r) || [];
+    list.push(uid);
+    map.set(r, list);
+  }
+  return [...map.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([rank, userIds]) => ({ rank, userIds }));
+}
+
+export function getUserRankInRole(role: AccessRole, userId: string): number | null {
+  if (role.memberPriorityTiers && role.memberPriorityTiers[userId]) {
+    return role.memberPriorityTiers[userId];
+  }
+  if (role.localPriorityOrder) {
+    const idx = role.localPriorityOrder.indexOf(userId);
+    if (idx >= 0) return idx + 1;
+  }
+  return null;
+}
+
+/* ============================================================
+   RULE-TO-RULE PRIORITY ORDERING (ADMIN & USER) (v1.3)
+   ============================================================ */
+
+export function sortRolesByPriority(roles: AccessRole[]): AccessRole[] {
+  return [...roles].sort((a, b) => {
+    const pa = a.priority ?? Number.MAX_SAFE_INTEGER;
+    const pb = b.priority ?? Number.MAX_SAFE_INTEGER;
+    if (pa !== pb) return pa - pb;
+    return a.id.localeCompare(b.id);
+  });
+}
+
+export function moveRolePriority(
+  roles: AccessRole[],
+  roleId: string,
+  direction: 'up' | 'down'
+): AccessRole[] {
+  const sorted = sortRolesByPriority(roles);
+  const idx = sorted.findIndex((r) => r.id === roleId);
+  if (idx === -1) return roles;
+  const targetIdx = direction === 'up' ? Math.max(0, idx - 1) : Math.min(sorted.length - 1, idx + 1);
+  if (targetIdx === idx) return roles;
+  const next = [...sorted];
+  const [moved] = next.splice(idx, 1);
+  next.splice(targetIdx, 0, moved);
+  const prioMap = new Map<string, number>();
+  next.forEach((r, i) => prioMap.set(r.id, i + 1));
+  return roles.map((r) => ({ ...r, priority: prioMap.get(r.id) ?? r.priority ?? 1 }));
+}
+
+export function sortUserRolesByPriority(
+  roles: AccessRole[],
+  userPriorityOrder?: string[]
+): AccessRole[] {
+  const adminSorted = sortRolesByPriority(roles);
+  if (!userPriorityOrder || userPriorityOrder.length === 0) return adminSorted;
+  const rankMap = new Map<string, number>();
+  userPriorityOrder.forEach((id, i) => rankMap.set(id, i));
+  return [...adminSorted].sort((a, b) => {
+    const ra = rankMap.has(a.id) ? rankMap.get(a.id)! : Number.MAX_SAFE_INTEGER;
+    const rb = rankMap.has(b.id) ? rankMap.get(b.id)! : Number.MAX_SAFE_INTEGER;
+    if (ra !== rb) return ra - rb;
+    return (a.priority ?? 999) - (b.priority ?? 999);
+  });
+}
+
+/* ============================================================
+   ROLE CALENDAR TIMEFRAME (UNLIMITED OR BOUNDED) &
+   MULTI-CONDITION PER-DAY SCHEDULE ENGINE (v1.3)
    ============================================================ */
 
 export function parseClockMinutes(hhmm: string): number | null {
@@ -532,28 +615,60 @@ export function validateTimeSlots(
   return { valid: true };
 }
 
+/**
+ * Extracts normalized multi-condition clauses from a RoleSchedule,
+ * falling back cleanly to legacy flat daysOfWeek + timeSlots when conditions is empty/unset.
+ */
+export function getEffectiveScheduleConditions(schedule: RoleSchedule): ScheduleCondition[] {
+  if (Array.isArray(schedule.conditions) && schedule.conditions.length > 0) {
+    return schedule.conditions;
+  }
+  if (schedule.repeatEnabled) {
+    return [
+      {
+        id: 'legacy-cond',
+        daysOfWeek: schedule.daysOfWeek || [],
+        allDay: false,
+        timeSlots: schedule.timeSlots || [],
+      },
+    ];
+  }
+  return [];
+}
+
 export function validateRoleSchedule(
   schedule: RoleSchedule
 ): {
   valid: boolean;
   reason?: 'invalid_dates' | 'no_days' | 'empty_slots' | 'invalid_slot_range' | 'overlap_slots';
 } {
-  if (
-    !/^\d{4}-\d{2}-\d{2}$/.test(schedule.startDate) ||
-    !/^\d{4}-\d{2}-\d{2}$/.test(schedule.endDate) ||
-    schedule.endDate < schedule.startDate
-  ) {
-    return { valid: false, reason: 'invalid_dates' };
+  if (!schedule.unlimited) {
+    if (
+      !/^\d{4}-\d{2}-\d{2}$/.test(schedule.startDate) ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(schedule.endDate) ||
+      schedule.endDate < schedule.startDate
+    ) {
+      return { valid: false, reason: 'invalid_dates' };
+    }
   }
+
   if (schedule.repeatEnabled) {
-    if (!schedule.daysOfWeek || schedule.daysOfWeek.length === 0) {
+    const conditions = getEffectiveScheduleConditions(schedule);
+    if (conditions.length === 0) {
       return { valid: false, reason: 'no_days' };
     }
-    const slotCheck = validateTimeSlots(schedule.timeSlots);
-    if (!slotCheck.valid) {
-      if (slotCheck.reason === 'empty') return { valid: false, reason: 'empty_slots' };
-      if (slotCheck.reason === 'invalid_range') return { valid: false, reason: 'invalid_slot_range' };
-      return { valid: false, reason: 'overlap_slots' };
+    for (const cond of conditions) {
+      if (!cond.daysOfWeek || cond.daysOfWeek.length === 0) {
+        return { valid: false, reason: 'no_days' };
+      }
+      if (!cond.allDay) {
+        const slotCheck = validateTimeSlots(cond.timeSlots || []);
+        if (!slotCheck.valid) {
+          if (slotCheck.reason === 'empty') return { valid: false, reason: 'empty_slots' };
+          if (slotCheck.reason === 'invalid_range') return { valid: false, reason: 'invalid_slot_range' };
+          return { valid: false, reason: 'overlap_slots' };
+        }
+      }
     }
   }
   return { valid: true };
@@ -581,6 +696,28 @@ function weekdayOfIso(isoDate: string): number {
   return new Date(y, m - 1, d, 12, 0, 0).getDay();
 }
 
+function getWindowsForWeekday(
+  conditions: ScheduleCondition[],
+  dow: number
+): Array<{ start: string; end: string; startMin: number; endMin: number }> {
+  const matching = conditions.filter((c) => c.daysOfWeek.includes(dow));
+  if (matching.length === 0) return [];
+  if (matching.some((c) => c.allDay)) {
+    return [{ start: '00:00', end: '24:00', startMin: 0, endMin: 1440 }];
+  }
+  const windows: Array<{ start: string; end: string; startMin: number; endMin: number }> = [];
+  for (const cond of matching) {
+    for (const slot of cond.timeSlots || []) {
+      const startMin = parseClockMinutes(slot.start);
+      const endMin = parseClockMinutes(slot.end);
+      if (startMin !== null && endMin !== null && endMin > startMin) {
+        windows.push({ start: slot.start, end: slot.end, startMin, endMin });
+      }
+    }
+  }
+  return windows.sort((a, b) => a.startMin - b.startMin);
+}
+
 export function evaluateRoleSchedule(
   schedule: RoleSchedule | undefined,
   nowMs = Date.now()
@@ -590,30 +727,28 @@ export function evaluateRoleSchedule(
   const nowDate = new Date(nowMs);
   const todayIso = calendarKey(nowMs);
   const nowMinutes = nowDate.getHours() * 60 + nowDate.getMinutes();
+  const isUnlimited = Boolean(schedule.unlimited);
+  const conditions = getEffectiveScheduleConditions(schedule);
 
-  const sortedSlots = [...(schedule.timeSlots || [])]
-    .map((slot) => ({
-      ...slot,
-      startMin: parseClockMinutes(slot.start) ?? 0,
-      endMin: parseClockMinutes(slot.end) ?? 0,
-    }))
-    .filter((s) => s.endMin > s.startMin)
-    .sort((a, b) => a.startMin - b.startMin);
-
-  if (todayIso > schedule.endDate) {
+  if (!isUnlimited && schedule.endDate && todayIso > schedule.endDate) {
     return { state: 'ended', isCurrentlyActive: false };
   }
 
   const findNextWindow = (fromIso: string, minStartMinutes: number) => {
     for (let offset = 0; offset <= 14; offset++) {
       const candidateIso = addDaysToIso(fromIso, offset);
-      if (candidateIso > schedule.endDate) return undefined;
+      if (!isUnlimited && schedule.endDate && candidateIso > schedule.endDate) return undefined;
       const dow = weekdayOfIso(candidateIso);
       if (schedule.repeatEnabled) {
-        if (!schedule.daysOfWeek.includes(dow)) continue;
-        const slot = sortedSlots.find((s) => (offset === 0 ? s.startMin > minStartMinutes : true));
+        const dayWindows = getWindowsForWeekday(conditions, dow);
+        const slot = dayWindows.find((s) => (offset === 0 ? s.startMin > minStartMinutes : true));
         if (slot) {
-          return { dateStr: candidateIso, dayOfWeek: dow, start: slot.start, end: slot.end };
+          return {
+            dateStr: candidateIso,
+            dayOfWeek: dow,
+            start: slot.start,
+            end: slot.end === '24:00' ? '23:59' : slot.end,
+          };
         }
       } else {
         return { dateStr: candidateIso, dayOfWeek: dow, start: '00:00', end: '23:59' };
@@ -622,7 +757,7 @@ export function evaluateRoleSchedule(
     return undefined;
   };
 
-  if (todayIso < schedule.startDate) {
+  if (!isUnlimited && schedule.startDate && todayIso < schedule.startDate) {
     return {
       state: 'scheduled',
       isCurrentlyActive: false,
@@ -630,17 +765,14 @@ export function evaluateRoleSchedule(
     };
   }
 
-  // Within [startDate, endDate]
-  if (!schedule.repeatEnabled) {
+  if (!schedule.repeatEnabled || conditions.length === 0) {
     return { state: 'active', isCurrentlyActive: true };
   }
 
   const todayDow = nowDate.getDay();
-  if (schedule.daysOfWeek.includes(todayDow)) {
-    const inSlot = sortedSlots.some((s) => nowMinutes >= s.startMin && nowMinutes < s.endMin);
-    if (inSlot) {
-      return { state: 'active', isCurrentlyActive: true };
-    }
+  const todayWindows = getWindowsForWeekday(conditions, todayDow);
+  if (todayWindows.some((w) => nowMinutes >= w.startMin && nowMinutes < w.endMin)) {
+    return { state: 'active', isCurrentlyActive: true };
   }
 
   return {
@@ -650,30 +782,45 @@ export function evaluateRoleSchedule(
   };
 }
 
+export function formatScheduleConditionSummary(
+  cond: ScheduleCondition,
+  lang: Lang
+): string {
+  const orderedDays = WEEKDAY_ORDER.filter((d) => cond.daysOfWeek.includes(d)).map((d) =>
+    pickText(WEEKDAY_LABELS[d].short, lang)
+  );
+  const daysStr = orderedDays.join(lang === 'fa' ? '، ' : ', ');
+  if (cond.allDay) {
+    return t(lang, `${daysStr} (All day)`, `${daysStr} (تمام روز)`);
+  }
+  const slotsStr = (cond.timeSlots || [])
+    .map((s) => `${s.start}–${s.end}`)
+    .join(lang === 'fa' ? ' و ' : ' & ');
+  return `${daysStr} ${slotsStr}`;
+}
+
 export function formatRoleScheduleSummary(
   schedule: RoleSchedule | undefined,
   lang: Lang,
   latinDigits: boolean
 ): string {
-  if (!schedule) return t(lang, 'Always active', 'همیشه فعال');
-  const range = `${formatIsoDateShort(schedule.startDate, lang, latinDigits)} – ${formatIsoDateShort(
-    schedule.endDate,
-    lang,
-    latinDigits
-  )}`;
+  if (!schedule) return t(lang, 'Unlimited · Always active (24/7)', 'نامحدود · همیشه فعال');
+  const range = schedule.unlimited
+    ? t(lang, 'Unlimited', 'نامحدود')
+    : `${formatIsoDateShort(schedule.startDate, lang, latinDigits)} – ${formatIsoDateShort(
+        schedule.endDate,
+        lang,
+        latinDigits
+      )}`;
   if (!schedule.repeatEnabled) {
     return t(lang, `${range} · Always active (24/7)`, `${range} · فعال در تمام ساعات`);
   }
-  const orderedDays = WEEKDAY_ORDER.filter((d) => schedule.daysOfWeek.includes(d)).map((d) =>
-    pickText(WEEKDAY_LABELS[d].short, lang)
-  );
-  const daysStr = orderedDays.join(lang === 'fa' ? '، ' : ', ');
-  const slotsStr = schedule.timeSlots.map((s) => `${s.start}–${s.end}`).join(lang === 'fa' ? ' و ' : ' & ');
-  return t(
-    lang,
-    `${range} · Every ${daysStr} · ${slotsStr}`,
-    `${range} · روزهای ${daysStr} · ساعت ${slotsStr}`
-  );
+  const conditions = getEffectiveScheduleConditions(schedule);
+  if (conditions.length === 0) {
+    return t(lang, `${range} · Always active (24/7)`, `${range} · فعال در تمام ساعات`);
+  }
+  const clauses = conditions.map((c) => formatScheduleConditionSummary(c, lang));
+  return `${range} · ${clauses.join(' · ')}`;
 }
 
 export function getRoleStats(db: AppDatabase, role: AccessRole, now = Date.now()) {
@@ -749,7 +896,7 @@ export function getRoleStats(db: AppDatabase, role: AccessRole, now = Date.now()
 
 /**
  * Matches users using any combination of explicit group IDs, explicit user IDs,
- * and dynamic parameter rules derived from the Users page (role, 2FA, online, attributes).
+ * and dynamic parameter rules derived from the Users page (User Role, online, group, attributes).
  */
 export function matchUsersForRoleAssignment(
   users: User[],
@@ -771,7 +918,6 @@ export function matchUsersForRoleAssignment(
         if (!rule.value) return true;
         if (rule.field === 'groupId') return u.groupId === rule.value;
         if (rule.field === 'role') return u.role === rule.value;
-        if (rule.field === 'mfa') return String(u.mfa) === rule.value;
         if (rule.field === 'online') return String(u.online) === rule.value;
         if (rule.field === 'attribute' && rule.attributeId) {
           return (u.attributes?.[rule.attributeId] || '')
@@ -1134,572 +1280,437 @@ export function isValidDatabaseBackup(data: unknown): data is AppDatabase {
 }
 
 /* ============================================================
-   NOTIFICATIONS DOMAIN LOGIC (v1.2)
+   V1.3 DEDUPLICATED MODELS CATALOG, BUDGETS, USER VIEWS &
+   ADMIN DASHBOARD INSIGHTS
    ============================================================ */
-export const DEFAULT_NOTIFICATION_PREFS: NotificationPreferences = {
-  quota: true,
-  health: true,
-  schedule: true,
-  security: true,
-  system: true,
-  liveToasts: true,
-};
 
-export function getEffectiveNotificationPrefs(
-  prefs?: Partial<NotificationPreferences>
-): NotificationPreferences {
-  return { ...DEFAULT_NOTIFICATION_PREFS, ...(prefs || {}) };
+export interface UniqueModelCatalogEntry {
+  modelId: string;
+  sourceType: 'local' | 'internet';
+  provider: string;
+  sourceIds: string[];
+  accountCount: number;
+  authMethods: CloudAuthMethod[];
+  available: boolean;
+  unavailableReason?: 'unreachable' | 'paused';
+  inputPrice?: number | null;
+  outputPrice?: number | null;
 }
 
-export function isNotificationCategoryEnabled(
-  category: NotificationCategory,
-  prefs?: Partial<NotificationPreferences>
-): boolean {
-  const effective = getEffectiveNotificationPrefs(prefs);
-  return Boolean(effective[category]);
+export interface UniqueModelsCatalog {
+  local: UniqueModelCatalogEntry[];
+  cloud: UniqueModelCatalogEntry[];
+  unavailable: UniqueModelCatalogEntry[];
+  counts: {
+    totalAvailable: number;
+    localAvailable: number;
+    cloudAvailable: number;
+    unavailable: number;
+  };
 }
 
-export function getVisibleNotifications(
-  notifications: NotificationItem[] | undefined,
-  user: User | null,
-  options?: {
-    category?: NotificationCategory | 'all';
-    unreadOnly?: boolean;
-    query?: string;
-    lang?: Lang;
+/**
+ * Deduplicates models across multiple upstream accounts (e.g. multiple Gemini or OpenAI accounts)
+ * so each unique model appears only once when creating/editing a rule (v1.3 Req #12).
+ */
+export function getUniqueAvailableModelsCatalog(db: AppDatabase): UniqueModelsCatalog {
+  const activeMap = new Map<string, UniqueModelCatalogEntry>();
+  const offlineMap = new Map<string, UniqueModelCatalogEntry>();
+
+  for (const src of db.sources) {
+    const isAvailable = Boolean(src.active && src.healthy);
+    const unavailableReason: 'unreachable' | 'paused' | undefined = !src.healthy
+      ? 'unreachable'
+      : !src.active
+      ? 'paused'
+      : undefined;
+
+    for (const m of src.models) {
+      const mapKey = `${src.type}:${m.id}`;
+      if (isAvailable) {
+        const existing = activeMap.get(mapKey);
+        if (existing) {
+          if (!existing.sourceIds.includes(src.id)) {
+            existing.sourceIds.push(src.id);
+            existing.accountCount = existing.sourceIds.length;
+          }
+          if (src.authMethod && !existing.authMethods.includes(src.authMethod)) {
+            existing.authMethods.push(src.authMethod);
+          }
+        } else {
+          activeMap.set(mapKey, {
+            modelId: m.id,
+            sourceType: src.type,
+            provider: src.provider,
+            sourceIds: [src.id],
+            accountCount: 1,
+            authMethods: src.authMethod ? [src.authMethod] : [],
+            available: true,
+            inputPrice: m.input,
+            outputPrice: m.output,
+          });
+        }
+      } else {
+        // Only surface in unavailable if no active source serves the same model
+        if (!offlineMap.has(mapKey)) {
+          offlineMap.set(mapKey, {
+            modelId: m.id,
+            sourceType: src.type,
+            provider: src.provider,
+            sourceIds: [src.id],
+            accountCount: 1,
+            authMethods: src.authMethod ? [src.authMethod] : [],
+            available: false,
+            unavailableReason,
+            inputPrice: m.input,
+            outputPrice: m.output,
+          });
+        }
+      }
+    }
   }
-): NotificationItem[] {
-  if (!user || !Array.isArray(notifications)) return [];
-  const isManagerOrAdmin = user.role === 'admin' || user.role === 'manager';
-  const q = (options?.query || '').trim().toLowerCase();
 
-  return notifications
-    .filter((item) => {
-      if (item.audience === 'admin' && !isManagerOrAdmin) return false;
-      if (item.audience === 'user' && item.targetUserId && item.targetUserId !== user.id) {
-        return false;
-      }
-      if (
-        !isManagerOrAdmin &&
-        item.audience === 'all' &&
-        item.targetUserId &&
-        item.targetUserId !== user.id
-      ) {
-        return false;
-      }
-      if (options?.category && options.category !== 'all' && item.category !== options.category) {
-        return false;
-      }
-      if (options?.unreadOnly && item.read) return false;
-      if (q) {
-        const titleStr = Array.isArray(item.title) ? item.title.join(' ') : item.title;
-        const bodyStr = Array.isArray(item.body) ? item.body.join(' ') : item.body;
-        if (!`${titleStr} ${bodyStr}`.toLowerCase().includes(q)) return false;
-      }
-      return true;
-    })
-    .sort((a, b) => b.createdAt - a.createdAt);
-}
+  for (const key of activeMap.keys()) {
+    offlineMap.delete(key);
+  }
 
-export function getUnreadNotificationCount(
-  notifications: NotificationItem[] | undefined,
-  user: User | null
-): number {
-  return getVisibleNotifications(notifications, user, { unreadOnly: true }).length;
-}
+  const local = [...activeMap.values()].filter((e) => e.sourceType === 'local');
+  const cloud = [...activeMap.values()].filter((e) => e.sourceType === 'internet');
+  const unavailable = [...offlineMap.values()];
 
-export function createNotificationItem(input: {
-  category: NotificationCategory;
-  severity: NotificationSeverity;
-  audience?: NotificationAudience;
-  targetUserId?: string;
-  title: [string, string] | string;
-  body: [string, string] | string;
-  actionLabel?: [string, string] | string;
-  actionRoute?: RouteState;
-  now?: number;
-}): NotificationItem {
-  const ts = input.now ?? Date.now();
   return {
-    id: `notif-${ts}-${Math.random().toString(36).slice(2, 6)}`,
-    category: input.category,
-    severity: input.severity,
-    audience: input.audience ?? 'admin',
-    targetUserId: input.targetUserId,
-    title: input.title,
-    body: input.body,
-    createdAt: ts,
-    read: false,
-    actionLabel: input.actionLabel,
-    actionRoute: input.actionRoute,
+    local,
+    cloud,
+    unavailable,
+    counts: {
+      totalAvailable: local.length + cloud.length,
+      localAvailable: local.length,
+      cloudAvailable: cloud.length,
+      unavailable: unavailable.length,
+    },
+  };
+}
+
+export function computeRuleBudgetSummary(
+  modelBudgets: Record<string, ModelBudgetLimit> | undefined,
+  selectedModels: string[]
+): {
+  totalDailyUsd: number;
+  totalMonthlyUsd: number;
+  totalDailyTokens: number;
+  configuredModelsCount: number;
+} {
+  let totalDailyUsd = 0;
+  let totalMonthlyUsd = 0;
+  let totalDailyTokens = 0;
+  let configuredModelsCount = 0;
+  if (!modelBudgets) {
+    return { totalDailyUsd: 0, totalMonthlyUsd: 0, totalDailyTokens: 0, configuredModelsCount: 0 };
+  }
+  for (const mId of selectedModels) {
+    const b = modelBudgets[mId];
+    if (!b) continue;
+    const hasAny =
+      (b.dailyUsd && b.dailyUsd > 0) ||
+      (b.monthlyUsd && b.monthlyUsd > 0) ||
+      (b.dailyTokens && b.dailyTokens > 0);
+    if (hasAny) configuredModelsCount++;
+    totalDailyUsd += b.dailyUsd && b.dailyUsd > 0 ? b.dailyUsd : 0;
+    totalMonthlyUsd += b.monthlyUsd && b.monthlyUsd > 0 ? b.monthlyUsd : 0;
+    totalDailyTokens += b.dailyTokens && b.dailyTokens > 0 ? b.dailyTokens : 0;
+  }
+  return {
+    totalDailyUsd: +totalDailyUsd.toFixed(2),
+    totalMonthlyUsd: +totalMonthlyUsd.toFixed(2),
+    totalDailyTokens,
+    configuredModelsCount,
+  };
+}
+
+export interface UserModelAccessRow {
+  rowKey: string;
+  modelId: string;
+  modelType: 'local' | 'internet';
+  roleId: string;
+  roleName: [string, string] | string;
+  roleBudgetUnit: 'usd' | 'tokens';
+  roleBudgetUsed: number;
+  roleBudgetCap: number | null;
+  roleBudgetPct: number;
+  modelTokensToday: number;
+  modelCostToday: number;
+  modelRequestsToday: number;
+  modelTokens30d: number;
+  modelCost30d: number;
+  modelDailyCapUsd: number | null;
+  modelDailyCapTokens: number | null;
+  status: 'ok' | 'near_cap' | 'at_cap' | 'idle';
+}
+
+export function getUserModelAccessRows(
+  db: AppDatabase,
+  userId: string,
+  now = Date.now()
+): UserModelAccessRow[] {
+  const user = db.users.find((u) => u.id === userId);
+  const activeRoles = sortUserRolesByPriority(
+    getActiveRolesForUser(db, userId, now),
+    user?.rulePriorityOrder
+  );
+
+  const rows: UserModelAccessRow[] = [];
+  for (const role of activeRoles) {
+    const models = getRoleModels(db, role);
+    const hasCloud = roleHasCloudModels(db, role);
+    const roleSpentUsd = getMemberCloudSpend(db, userId, role.id, DAY, now);
+    const roleTokensToday = getMemberLocalTokens(db, userId, role.id, DAY, now);
+
+    const roleBudgetUnit: 'usd' | 'tokens' = hasCloud ? 'usd' : 'tokens';
+    const roleBudgetUsed = hasCloud ? roleSpentUsd : roleTokensToday;
+    const roleBudgetCap = hasCloud
+      ? role.daily
+      : role.localLimits?.tokensPerDay ?? null;
+    const roleBudgetPct =
+      roleBudgetCap && roleBudgetCap > 0
+        ? Math.min(100, Math.round((roleBudgetUsed / roleBudgetCap) * 100))
+        : 0;
+
+    for (const modelId of models) {
+      const modelSource = getRoleSources(db, role).find((s) =>
+        s.models.some((m) => m.id === modelId)
+      );
+      const modelType: 'local' | 'internet' = modelSource?.type === 'local' ? 'local' : 'internet';
+      const useLocalQuota =
+        modelType === 'local' && Boolean(role.localLimits?.tokensPerDay && role.localLimits.tokensPerDay > 0);
+      const rowBudgetUnit: 'usd' | 'tokens' = useLocalQuota ? 'tokens' : roleBudgetUnit;
+      const rowBudgetUsed = useLocalQuota ? roleTokensToday : roleBudgetUsed;
+      const rowBudgetCap = useLocalQuota
+        ? role.localLimits?.tokensPerDay ?? null
+        : roleBudgetCap;
+      const rowBudgetPct =
+        rowBudgetCap && rowBudgetCap > 0
+          ? Math.min(100, Math.round((rowBudgetUsed / rowBudgetCap) * 100))
+          : 0;
+      const todayRecs = db.usage.filter(
+        (r) =>
+          r.user === userId &&
+          r.roleId === role.id &&
+          r.model === modelId &&
+          r.time >= now - DAY
+      );
+      const monthRecs = db.usage.filter(
+        (r) =>
+          r.user === userId &&
+          r.roleId === role.id &&
+          r.model === modelId &&
+          r.time >= now - 30 * DAY
+      );
+      const todayTotals = computeTotals(todayRecs);
+      const monthTotals = computeTotals(monthRecs);
+      const mb = role.modelBudgets?.[modelId];
+      const modelDailyCapUsd = mb?.dailyUsd ?? null;
+      const modelDailyCapTokens = mb?.dailyTokens ?? null;
+
+      let status: UserModelAccessRow['status'] = todayTotals.count > 0 ? 'ok' : 'idle';
+      if (
+        (rowBudgetCap && rowBudgetUsed >= rowBudgetCap) ||
+        (modelDailyCapUsd && todayTotals.cost >= modelDailyCapUsd) ||
+        (modelDailyCapTokens && todayTotals.tokens >= modelDailyCapTokens)
+      ) {
+        status = 'at_cap';
+      } else if (
+        (rowBudgetCap && rowBudgetUsed >= rowBudgetCap * 0.8) ||
+        (modelDailyCapUsd && todayTotals.cost >= modelDailyCapUsd * 0.8)
+      ) {
+        status = 'near_cap';
+      }
+
+      rows.push({
+        rowKey: `${role.id}::${modelId}`,
+        modelId,
+        modelType,
+        roleId: role.id,
+        roleName: role.name,
+        roleBudgetUnit: rowBudgetUnit,
+        roleBudgetUsed: rowBudgetUsed,
+        roleBudgetCap: rowBudgetCap,
+        roleBudgetPct: rowBudgetPct,
+        modelTokensToday: todayTotals.tokens,
+        modelCostToday: todayTotals.cost,
+        modelRequestsToday: todayTotals.count,
+        modelTokens30d: monthTotals.tokens,
+        modelCost30d: monthTotals.cost,
+        modelDailyCapUsd,
+        modelDailyCapTokens,
+        status,
+      });
+    }
+  }
+  return rows;
+}
+
+export function getUserTotalAllocatedBudget(
+  db: AppDatabase,
+  userId: string,
+  now = Date.now()
+): {
+  totalDailyUsd: number;
+  usedDailyUsd: number;
+  totalMonthlyUsd: number;
+  totalDailyLocalTokens: number;
+  usedDailyLocalTokens: number;
+  activeRulesCount: number;
+} {
+  const activeRoles = getActiveRolesForUser(db, userId, now);
+  let totalDailyUsd = 0;
+  let usedDailyUsd = 0;
+  let totalMonthlyUsd = 0;
+  let totalDailyLocalTokens = 0;
+  let usedDailyLocalTokens = 0;
+
+  for (const r of activeRoles) {
+    if (r.daily) totalDailyUsd += r.daily;
+    if (r.monthly) totalMonthlyUsd += r.monthly;
+    if (r.localLimits?.tokensPerDay) totalDailyLocalTokens += r.localLimits.tokensPerDay;
+    usedDailyUsd += getMemberCloudSpend(db, userId, r.id, DAY, now);
+    usedDailyLocalTokens += getMemberLocalTokens(db, userId, r.id, DAY, now);
+  }
+
+  return {
+    totalDailyUsd: +totalDailyUsd.toFixed(2),
+    usedDailyUsd: +usedDailyUsd.toFixed(2),
+    totalMonthlyUsd: +totalMonthlyUsd.toFixed(2),
+    totalDailyLocalTokens,
+    usedDailyLocalTokens,
+    activeRulesCount: activeRoles.length,
+  };
+}
+
+export interface PastHourConsumerStat {
+  user: User;
+  tokens: number;
+  cost: number;
+  requests: number;
+  topModel: string;
+}
+
+export interface DashboardInsights {
+  onlineUsers: User[];
+  totalActiveUsers: number;
+  tokensLastHour: number;
+  costLastHour: number;
+  requestsLastHour: number;
+  tokensToday: number;
+  costToday: number;
+  tokens7d: number;
+  cost7d: number;
+  topConsumerLastHour: PastHourConsumerStat | null;
+  topConsumersLastHour: PastHourConsumerStat[];
+  topModels24h: Array<{
+    model: string;
+    sourceType: 'local' | 'internet';
+    tokens: number;
+    cost: number;
+    requests: number;
+  }>;
+  activeRulesCount: number;
+  totalRulesCount: number;
+  availableModelsCount: number;
+}
+
+export function getDashboardInsights(
+  db: AppDatabase,
+  now = Date.now()
+): DashboardInsights {
+  const activeUsers = db.users.filter((u) => u.active);
+  const onlineUsers = activeUsers
+    .filter((u) => u.online)
+    .sort((a, b) => b.lastActivity - a.lastActivity);
+
+  const hourRows = db.usage.filter((r) => r.time >= now - HOUR);
+  const dayRows = db.usage.filter((r) => r.time >= now - DAY);
+  const weekRows = db.usage.filter((r) => r.time >= now - 7 * DAY);
+
+  const hourTotals = computeTotals(hourRows);
+  const dayTotals = computeTotals(dayRows);
+  const weekTotals = computeTotals(weekRows);
+
+  // Per-user consumption in the past hour
+  const userBuckets = new Map<string, UsageRecord[]>();
+  for (const r of hourRows) {
+    const list = userBuckets.get(r.user) || [];
+    list.push(r);
+    userBuckets.set(r.user, list);
+  }
+
+  const topConsumersLastHour: PastHourConsumerStat[] = [...userBuckets.entries()]
+    .map(([uid, rows]) => {
+      const user = db.users.find((u) => u.id === uid);
+      if (!user) return null;
+      const tot = computeTotals(rows);
+      const modelCounts = new Map<string, number>();
+      for (const row of rows) {
+        modelCounts.set(row.model, (modelCounts.get(row.model) || 0) + row.input + row.output);
+      }
+      const topModel =
+        [...modelCounts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || rows[0]?.model || '–';
+      return {
+        user,
+        tokens: tot.tokens,
+        cost: tot.cost,
+        requests: tot.count,
+        topModel,
+      };
+    })
+    .filter((x): x is PastHourConsumerStat => Boolean(x))
+    .sort((a, b) => b.tokens - a.tokens);
+
+  // Top models in the last 24 hours
+  const modelMap = new Map<
+    string,
+    { sourceType: 'local' | 'internet'; tokens: number; cost: number; requests: number }
+  >();
+  for (const r of dayRows) {
+    const cur = modelMap.get(r.model) || {
+      sourceType: r.sourceType,
+      tokens: 0,
+      cost: 0,
+      requests: 0,
+    };
+    cur.tokens += r.input + r.output;
+    cur.cost = +(cur.cost + r.cost).toFixed(4);
+    cur.requests += 1;
+    modelMap.set(r.model, cur);
+  }
+  const topModels24h = [...modelMap.entries()]
+    .map(([model, v]) => ({ model, ...v }))
+    .sort((a, b) => b.tokens - a.tokens)
+    .slice(0, 6);
+
+  const uniqueCatalog = getUniqueAvailableModelsCatalog(db);
+
+  return {
+    onlineUsers,
+    totalActiveUsers: activeUsers.length,
+    tokensLastHour: hourTotals.tokens,
+    costLastHour: hourTotals.cost,
+    requestsLastHour: hourTotals.count,
+    tokensToday: dayTotals.tokens,
+    costToday: dayTotals.cost,
+    tokens7d: weekTotals.tokens,
+    cost7d: weekTotals.cost,
+    topConsumerLastHour: topConsumersLastHour[0] || null,
+    topConsumersLastHour: topConsumersLastHour.slice(0, 5),
+    topModels24h,
+    activeRulesCount: db.roles.filter((r) => r.active).length,
+    totalRulesCount: db.roles.length,
+    availableModelsCount: uniqueCatalog.counts.totalAvailable,
   };
 }
 
 /* ============================================================
-   HARDWARE FLEET UTILIZATION, POTENTIAL MODEL CAPABILITIES
-   & LIVE AVAILABLE MODELS CATALOG
+   LIVE AVAILABLE MODELS CATALOG
    ============================================================ */
-
-export interface HardwareModelCapability {
-  id:
-    | 'embeddings'
-    | 'fast-chat'
-    | 'coding-reasoning'
-    | 'vision-multimodal'
-    | 'frontier-70b';
-  label: [string, string];
-  sizeRange: [string, string];
-  examples: string;
-  fit: 'optimal' | 'supported';
-}
-
-export interface HardwareCapabilityProfile {
-  maxModelClass: [string, string];
-  summary: [string, string];
-  capabilities: HardwareModelCapability[];
-}
-
-/**
- * Determines what types and parameter sizes of AI models a hardware unit
- * CAN run (potential capabilities) based on its VRAM, GPU count, RAM, and CPU.
- */
-export function getHardwareModelCapabilities(
-  spec?: LocalHardwareSpec
-): HardwareCapabilityProfile {
-  const vram = Math.max(0, Number(spec?.vramGb) || 0);
-  const gpus = Math.max(0, Number(spec?.gpuCount) || 0);
-
-  if (gpus === 0 || vram === 0) {
-    return {
-      maxModelClass: ['Up to 8B (CPU Quantized)', 'تا ۸B (فشرده روی CPU)'],
-      summary: [
-        'Best for embeddings, document search, and lightweight quantized assistants.',
-        'مناسب برای امبدینگ، جست‌وجوی اسناد و دستیارهای سبک فشرده.',
-      ],
-      capabilities: [
-        {
-          id: 'embeddings',
-          label: ['Embeddings & Reranking', 'امبدینگ و جست‌وجو'],
-          sizeRange: ['< 2B', 'زیر ۲B'],
-          examples: 'BGE-M3 · Nomic Embed · E5-Large',
-          fit: 'optimal',
-        },
-        {
-          id: 'fast-chat',
-          label: ['Lightweight Chat (4-bit)', 'گفت‌وگوی سبک (۴-بیت)'],
-          sizeRange: ['3B–8B Q4', '۳B تا ۸B'],
-          examples: 'Llama 3.2 3B · Qwen 2.5 7B · Phi-4 Mini',
-          fit: 'supported',
-        },
-      ],
-    };
-  }
-
-  if (vram >= 160) {
-    return {
-      maxModelClass: ['Up to 70B+ Frontier & Multi-Model', 'تا ۷۰B+ پیشرفته و چندمدلی'],
-      summary: [
-        'Enterprise cluster capacity for frontier reasoning, long context, vision, and simultaneous coding models.',
-        'ظرفیت کلاستر سازمانی برای مدل‌های استدلالی پیشرفته، متن طولانی، بینایی و اجرای هم‌زمان چند مدل.',
-      ],
-      capabilities: [
-        {
-          id: 'frontier-70b',
-          label: ['Frontier Reasoning & Agents', 'استدلال پیشرفته و ایجنت'],
-          sizeRange: ['70B–120B+', '۷۰B تا ۱۲۰B+'],
-          examples: 'Llama 3.3 70B · DeepSeek R1 70B · Qwen 2.5 72B',
-          fit: 'optimal',
-        },
-        {
-          id: 'coding-reasoning',
-          label: ['Coding & Deep Analysis', 'کدنویسی و تحلیل عمیق'],
-          sizeRange: ['14B–34B', '۱۴B تا ۳۴B'],
-          examples: 'Qwen 2.5 Coder 32B · DeepSeek R1 14B · Mistral Small 24B',
-          fit: 'optimal',
-        },
-        {
-          id: 'vision-multimodal',
-          label: ['Vision & Document OCR', 'بینایی و تحلیل سند'],
-          sizeRange: ['11B–72B VLM', '۱۱B تا ۷۲B'],
-          examples: 'Qwen2.5-VL 72B · Llama 3.2 Vision',
-          fit: 'optimal',
-        },
-        {
-          id: 'fast-chat',
-          label: ['High-Throughput Chat & Embeddings', 'چت پرتراکم و امبدینگ'],
-          sizeRange: ['≤ 8B', 'تا ۸B'],
-          examples: 'Qwen 2.5 7B · Llama 3.2 3B · BGE-M3',
-          fit: 'optimal',
-        },
-      ],
-    };
-  }
-
-  if (vram >= 72) {
-    return {
-      maxModelClass: ['Up to 70B (4-bit) & 32B Full', 'تا ۷۰B فشرده و ۳۲B کامل'],
-      summary: [
-        'Strong single-node server for 32B coding models at full speed and 70B models in 4-bit quantization.',
-        'سرور قدرتمند برای اجرای سریع مدل‌های کدنویسی ۳۲B و مدل‌های ۷۰B با فشرده‌سازی ۴-بیت.',
-      ],
-      capabilities: [
-        {
-          id: 'coding-reasoning',
-          label: ['Coding & Reasoning', 'کدنویسی و استدلال'],
-          sizeRange: ['14B–34B', '۱۴B تا ۳۴B'],
-          examples: 'Qwen 2.5 Coder 32B · Mistral Small 24B · DeepSeek R1 32B',
-          fit: 'optimal',
-        },
-        {
-          id: 'vision-multimodal',
-          label: ['Vision & Multimodal', 'بینایی و چندوجهی'],
-          sizeRange: ['11B–32B VLM', '۱۱B تا ۳۲B'],
-          examples: 'Qwen2.5-VL 32B · Pixtral 12B',
-          fit: 'optimal',
-        },
-        {
-          id: 'frontier-70b',
-          label: ['Large Frontier (Quantized)', 'مدل‌های بزرگ (فشرده)'],
-          sizeRange: ['70B Q4', '۷۰B فشرده'],
-          examples: 'Llama 3.3 70B Q4 · Qwen 2.5 72B Q4',
-          fit: 'supported',
-        },
-        {
-          id: 'fast-chat',
-          label: ['Fast Chat & Embeddings', 'چت سریع و امبدینگ'],
-          sizeRange: ['≤ 14B', 'تا ۱۴B'],
-          examples: 'Qwen 2.5 7B · BGE-M3',
-          fit: 'optimal',
-        },
-      ],
-    };
-  }
-
-  if (vram >= 44) {
-    return {
-      maxModelClass: ['Up to 32B Coding & Reasoning', 'تا ۳۲B کدنویسی و استدلال'],
-      summary: [
-        'Ideal for dedicated 24B–32B coding, multilingual chat, and vision assistants.',
-        'مناسب برای مدل‌های اختصاصی ۲۴B تا ۳۲B کدنویسی، گفت‌وگوی چندزبانه و دستیارهای تصویری.',
-      ],
-      capabilities: [
-        {
-          id: 'coding-reasoning',
-          label: ['Coding & Reasoning', 'کدنویسی و استدلال'],
-          sizeRange: ['14B–32B', '۱۴B تا ۳۲B'],
-          examples: 'Mistral Small 24B · Qwen 2.5 32B Q4 · DeepSeek R1 14B',
-          fit: 'optimal',
-        },
-        {
-          id: 'vision-multimodal',
-          label: ['Vision & Document AI', 'بینایی و اسناد'],
-          sizeRange: ['7B–12B VLM', '۷B تا ۱۲B'],
-          examples: 'Qwen2.5-VL 7B · Pixtral 12B',
-          fit: 'optimal',
-        },
-        {
-          id: 'fast-chat',
-          label: ['Fast Chat & Embeddings', 'چت سریع و امبدینگ'],
-          sizeRange: ['≤ 8B', 'تا ۸B'],
-          examples: 'Qwen 2.5 7B · Llama 3.2 3B · BGE-M3',
-          fit: 'optimal',
-        },
-      ],
-    };
-  }
-
-  if (vram >= 16) {
-    return {
-      maxModelClass: ['Up to 14B Fast & 32B (4-bit)', 'تا ۱۴B سریع و ۳۲B فشرده'],
-      summary: [
-        'Low-latency workstation GPU for 3B–14B daily assistants, code autocomplete, and compact vision.',
-        'کارت گرافیک ورک‌استیشن کم‌تأخیر برای دستیارهای ۳B تا ۱۴B، تکمیل کد و مدل‌های بینایی سبک.',
-      ],
-      capabilities: [
-        {
-          id: 'fast-chat',
-          label: ['Fast Chat & Autocomplete', 'چت سریع و تکمیل کد'],
-          sizeRange: ['3B–8B', '۳B تا ۸B'],
-          examples: 'Qwen 2.5 7B · Llama 3.2 3B · Gemma 3 4B',
-          fit: 'optimal',
-        },
-        {
-          id: 'coding-reasoning',
-          label: ['Mid-Size Coding & Reasoning', 'کدنویسی و استدلال میانی'],
-          sizeRange: ['14B (or 32B Q4)', '۱۴B یا ۳۲B فشرده'],
-          examples: 'DeepSeek R1 14B · Qwen 2.5 Coder 14B',
-          fit: 'optimal',
-        },
-        {
-          id: 'vision-multimodal',
-          label: ['Compact Vision & Embeddings', 'بینایی سبک و امبدینگ'],
-          sizeRange: ['≤ 11B VLM', 'تا ۱۱B'],
-          examples: 'Qwen2.5-VL 7B · BGE-M3',
-          fit: 'supported',
-        },
-      ],
-    };
-  }
-
-  return {
-    maxModelClass: ['Up to 8B Compact Models', 'تا ۸B مدل‌های سبک'],
-    summary: [
-      'Suited for fast 3B–8B chat models, summaries, and semantic embeddings.',
-      'مناسب برای مدل‌های سریع ۳B تا ۸B، خلاصه‌سازی و امبدینگ معنایی.',
-    ],
-    capabilities: [
-      {
-        id: 'fast-chat',
-        label: ['Compact Chat & Summaries', 'چت سبک و خلاصه‌سازی'],
-        sizeRange: ['3B–8B Q4', '۳B تا ۸B'],
-        examples: 'Llama 3.2 3B · Qwen 2.5 7B Q4',
-        fit: 'optimal',
-      },
-      {
-        id: 'embeddings',
-        label: ['Embeddings & Reranking', 'امبدینگ و جست‌وجو'],
-        sizeRange: ['< 2B', 'زیر ۲B'],
-        examples: 'BGE-M3 · Nomic Embed',
-        fit: 'optimal',
-      },
-    ],
-  };
-}
-
-function estimateModelFootprintGb(modelId: string): number {
-  const lower = modelId.toLowerCase();
-  const match = lower.match(/(\d+(?:\.\d+)?)\s*b/);
-  if (match) {
-    const billions = Number(match[1]);
-    if (billions >= 65) return 44;
-    if (billions >= 28) return 21;
-    if (billions >= 20) return 15;
-    if (billions >= 12) return 10;
-    if (billions >= 6) return 6;
-    return 3.5;
-  }
-  return 8;
-}
-
-export interface HardwareUnitUtilization {
-  source: ModelSource;
-  spec: LocalHardwareSpec;
-  benchmark: LocalCapacityBenchmark;
-  capabilities: HardwareCapabilityProfile;
-  status: 'online' | 'busy' | 'high' | 'standby' | 'offline';
-  isOperational: boolean;
-  gpuUtilizationPct: number;
-  vramUsedGb: number;
-  vramTotalGb: number;
-  vramPct: number;
-  ramUsedGb: number;
-  ramTotalGb: number;
-  ramPct: number;
-  activeStreams: number;
-  maxStreams: number;
-  tokensLastHour: number;
-  requestsLast24h: number;
-  hourlyPoolPct: number;
-  runningModels: string[];
-}
-
-export function computeHardwareUnitUtilization(
-  db: AppDatabase,
-  source: ModelSource,
-  now = Date.now()
-): HardwareUnitUtilization {
-  const spec = source.hardwareSpec || HARDWARE_PRESETS[0].spec;
-  const benchmark =
-    source.capacityBenchmark ||
-    estimateLocalCapacityFromHardware(spec, source.models.length, now);
-  const capabilities = getHardwareModelCapabilities(spec);
-  const runningModels = source.models.map((m) => m.id);
-
-  const hourRows = db.usage.filter(
-    (r) => r.source === source.id && r.time >= now - HOUR && r.status === 200
-  );
-  const dayRows = db.usage.filter((r) => r.source === source.id && r.time >= now - DAY);
-  const recentRows = db.usage.filter(
-    (r) => r.source === source.id && r.time >= now - 15 * MINUTE
-  );
-
-  const tokensLastHour = hourRows.reduce((sum, r) => sum + r.input + r.output, 0);
-  const requestsLast24h = dayRows.length;
-
-  if (!source.healthy || !source.active) {
-    return {
-      source,
-      spec,
-      benchmark,
-      capabilities,
-      status: !source.healthy ? 'offline' : 'standby',
-      isOperational: false,
-      gpuUtilizationPct: 0,
-      vramUsedGb: 0,
-      vramTotalGb: spec.vramGb,
-      vramPct: 0,
-      ramUsedGb: Math.round(spec.ramGb * 0.08),
-      ramTotalGb: spec.ramGb,
-      ramPct: 8,
-      activeStreams: 0,
-      maxStreams: benchmark.maxConcurrentStreams,
-      tokensLastHour: 0,
-      requestsLast24h,
-      hourlyPoolPct: 0,
-      runningModels,
-    };
-  }
-
-  const tokensLast24h = dayRows.reduce((sum, r) => sum + r.input + r.output, 0);
-  const hourlyPoolPct =
-    benchmark.hourlyTokenPool > 0
-      ? Math.min(100, Math.round((tokensLastHour / benchmark.hourlyTokenPool) * 100))
-      : 0;
-  const dailyPoolPct =
-    benchmark.dailyTokenPool > 0
-      ? Math.min(100, Math.round((tokensLast24h / benchmark.dailyTokenPool) * 100))
-      : 0;
-
-  // Loaded model weights + active KV cache estimate
-  const rawModelFootprint = runningModels.reduce(
-    (sum, id) => sum + estimateModelFootprintGb(id),
-    0
-  );
-  const kvCacheBoost = Math.max(
-    2,
-    Math.round(((dailyPoolPct * 0.6 + hourlyPoolPct * 0.4) / 100) * Math.max(4, spec.vramGb * 0.14))
-  );
-  const vramUsedGb =
-    spec.vramGb > 0
-      ? Math.min(Math.round(spec.vramGb * 0.94), Math.round(rawModelFootprint + kvCacheBoost))
-      : 0;
-  const vramPct = spec.vramGb > 0 ? Math.min(96, Math.round((vramUsedGb / spec.vramGb) * 100)) : 0;
-
-  // Live compute utilization blends steady daily duty cycle, recent 15m concurrency, and hourly burst
-  const recentLoadPct = Math.min(
-    100,
-    Math.round((recentRows.length / Math.max(2, benchmark.maxConcurrentStreams * 1.4)) * 100)
-  );
-  const gpuUtilizationPct = Math.max(
-    12,
-    Math.min(
-      95,
-      Math.round(14 + dailyPoolPct * 0.42 + recentLoadPct * 0.32 + Math.min(hourlyPoolPct, 100) * 0.16)
-    )
-  );
-
-  const ramBase = Math.round(
-    spec.ramGb * 0.16 + runningModels.length * 4 + (gpuUtilizationPct / 100) * spec.ramGb * 0.18
-  );
-  const ramUsedGb = Math.min(Math.round(spec.ramGb * 0.9), Math.max(4, ramBase));
-  const ramPct = spec.ramGb > 0 ? Math.min(92, Math.round((ramUsedGb / spec.ramGb) * 100)) : 0;
-
-  const activeStreams = Math.min(
-    benchmark.maxConcurrentStreams,
-    Math.max(
-      recentRows.length > 0 ? 1 : 0,
-      Math.round((gpuUtilizationPct / 100) * benchmark.maxConcurrentStreams * 0.65)
-    )
-  );
-
-  const peakLoad = Math.max(gpuUtilizationPct, vramPct);
-  const status: HardwareUnitUtilization['status'] =
-    peakLoad >= 82 ? 'high' : peakLoad >= 55 ? 'busy' : 'online';
-
-  return {
-    source,
-    spec,
-    benchmark,
-    capabilities,
-    status,
-    isOperational: true,
-    gpuUtilizationPct,
-    vramUsedGb,
-    vramTotalGb: spec.vramGb,
-    vramPct,
-    ramUsedGb,
-    ramTotalGb: spec.ramGb,
-    ramPct,
-    activeStreams,
-    maxStreams: benchmark.maxConcurrentStreams,
-    tokensLastHour,
-    requestsLast24h,
-    hourlyPoolPct,
-    runningModels,
-  };
-}
-
-export interface FleetResourceSummary {
-  units: HardwareUnitUtilization[];
-  totalUnits: number;
-  onlineUnits: number;
-  offlineUnits: number;
-  totalGpus: number;
-  onlineGpus: number;
-  totalVramGb: number;
-  onlineVramGb: number;
-  usedVramGb: number;
-  vramUtilizationPct: number;
-  avgComputePct: number;
-  totalHourlyTokenPool: number;
-  cloudProvidersTotal: number;
-  cloudProvidersOnline: number;
-  availableModelsCount: number;
-  availableLocalModelsCount: number;
-  availableCloudModelsCount: number;
-  unavailableModelsCount: number;
-}
-
-export function computeFleetResourceSummary(
-  db: AppDatabase,
-  now = Date.now()
-): FleetResourceSummary {
-  const localSources = db.sources.filter((s) => s.type === 'local');
-  const cloudSources = db.sources.filter((s) => s.type === 'internet');
-  const units = localSources.map((s) => computeHardwareUnitUtilization(db, s, now));
-
-  const onlineList = units.filter((u) => u.isOperational);
-  const totalGpus = units.reduce((sum, u) => sum + u.spec.gpuCount, 0);
-  const onlineGpus = onlineList.reduce((sum, u) => sum + u.spec.gpuCount, 0);
-  const totalVramGb = units.reduce((sum, u) => sum + u.vramTotalGb, 0);
-  const onlineVramGb = onlineList.reduce((sum, u) => sum + u.vramTotalGb, 0);
-  const usedVramGb = onlineList.reduce((sum, u) => sum + u.vramUsedGb, 0);
-  const vramUtilizationPct =
-    onlineVramGb > 0 ? Math.round((usedVramGb / onlineVramGb) * 100) : 0;
-  const avgComputePct =
-    onlineList.length > 0
-      ? Math.round(
-          onlineList.reduce((sum, u) => sum + u.gpuUtilizationPct, 0) / onlineList.length
-        )
-      : 0;
-  const totalHourlyTokenPool = onlineList.reduce(
-    (sum, u) => sum + u.benchmark.hourlyTokenPool,
-    0
-  );
-
-  const catalog = getAvailableModelsCatalog(db);
-
-  return {
-    units,
-    totalUnits: units.length,
-    onlineUnits: onlineList.length,
-    offlineUnits: units.length - onlineList.length,
-    totalGpus,
-    onlineGpus,
-    totalVramGb,
-    onlineVramGb,
-    usedVramGb,
-    vramUtilizationPct,
-    avgComputePct,
-    totalHourlyTokenPool,
-    cloudProvidersTotal: cloudSources.length,
-    cloudProvidersOnline: cloudSources.filter((s) => s.active && s.healthy).length,
-    availableModelsCount: catalog.counts.totalAvailable,
-    availableLocalModelsCount: catalog.counts.localAvailable,
-    availableCloudModelsCount: catalog.counts.cloudAvailable,
-    unavailableModelsCount: catalog.counts.unavailable,
-  };
-}
 
 export interface AvailableModelEntry {
   modelId: string;
@@ -1711,8 +1722,6 @@ export interface AvailableModelEntry {
   unavailableReason?: 'unreachable' | 'paused';
   inputPrice?: number | null;
   outputPrice?: number | null;
-  gpuSummary?: string;
-  vramGb?: number;
   hourlyTokenPool?: number;
 }
 
@@ -1729,7 +1738,7 @@ export interface AvailableModelsCatalog {
 }
 
 /**
- * Builds a live catalog of all models across Local Hardware units and Cloud Providers,
+ * Builds a live catalog of all models across Local Servers and Cloud Providers,
  * separating currently available models from unreachable or paused sources.
  */
 export function getAvailableModelsCatalog(db: AppDatabase): AvailableModelsCatalog {
@@ -1744,12 +1753,6 @@ export function getAvailableModelsCatalog(db: AppDatabase): AvailableModelsCatal
       : !src.active
       ? 'paused'
       : undefined;
-    const gpuSummary =
-      src.type === 'local' && src.hardwareSpec
-        ? src.hardwareSpec.gpuCount > 0
-          ? `${src.hardwareSpec.gpuCount}× ${src.hardwareSpec.gpuModel}`
-          : src.hardwareSpec.gpuModel
-        : undefined;
 
     for (const m of src.models) {
       const entry: AvailableModelEntry = {
@@ -1762,8 +1765,6 @@ export function getAvailableModelsCatalog(db: AppDatabase): AvailableModelsCatal
         unavailableReason,
         inputPrice: m.input,
         outputPrice: m.output,
-        gpuSummary,
-        vramGb: src.hardwareSpec?.vramGb,
         hourlyTokenPool: src.capacityBenchmark?.hourlyTokenPool,
       };
 
@@ -1789,4 +1790,196 @@ export function getAvailableModelsCatalog(db: AppDatabase): AvailableModelsCatal
     },
   };
 }
+
+/**
+ * Normalizes an API key's rule->models selection map for the Edit Key drawer,
+ * supporting both modern multi-rule keys (`ruleModels`) and legacy single-rule keys (`roleId`).
+ */
+export function buildInitialRuleModelSelection(
+  db: AppDatabase,
+  key: ApiKey,
+  allowedRoleIds?: string[]
+): Record<string, string[]> {
+  const allowedSet = allowedRoleIds ? new Set(allowedRoleIds) : null;
+  const result: Record<string, string[]> = {};
+
+  if (key.ruleModels && Object.keys(key.ruleModels).length > 0) {
+    for (const [rId, selectedIds] of Object.entries(key.ruleModels)) {
+      if (allowedSet && !allowedSet.has(rId)) continue;
+      const role = db.roles.find((r) => r.id === rId);
+      if (!role) continue;
+      const offered = getRoleModels(db, role);
+      const valid = unique(selectedIds.filter((m) => offered.includes(m)));
+      if (valid.length > 0) result[rId] = valid;
+    }
+    return result;
+  }
+
+  if (key.roleId && (!allowedSet || allowedSet.has(key.roleId))) {
+    const role = db.roles.find((r) => r.id === key.roleId);
+    if (role) {
+      const offered = getRoleModels(db, role);
+      const picked =
+        key.mode === 'all' ? offered : unique(offered.filter((m) => key.models.includes(m)));
+      if (picked.length > 0) result[key.roleId] = picked;
+    }
+  }
+  return result;
+}
+
+export type UsersClipboardExtraCol =
+  | 'handle'
+  | 'concurrency'
+  | 'rpm'
+  | 'balance'
+  | 'requests'
+  | 'created'
+  | 'lastLogin'
+  | 'notes';
+
+/**
+ * Formats one or more Users table rows into clean tab-separated values (TSV)
+ * suitable for copying to clipboard and pasting into spreadsheets or chat.
+ * Includes separate Status and Last Activity columns and omits model names/counts.
+ */
+export function buildUsersClipboardTsv(
+  db: AppDatabase,
+  users: User[],
+  opts: {
+    lang: Lang;
+    latinDigits?: boolean;
+    extraCols?: UsersClipboardExtraCol[];
+    now?: number;
+    includeHeader?: boolean;
+  }
+): string {
+  const {
+    lang,
+    latinDigits = true,
+    extraCols = [],
+    now = Date.now(),
+    includeHeader = true,
+  } = opts;
+  const tr = (en: string, fa: string) => t(lang, en, fa);
+  const loc = (v: Parameters<typeof pickText>[0]) => pickText(v, lang);
+  const sanitizeTab = (val: string) => val.replace(/[\t\r\n]+/g, ' ').trim();
+
+  const requestCounts = new Map<string, number>();
+  if (extraCols.includes('requests')) {
+    for (const r of db.usage) {
+      requestCounts.set(r.user, (requestCounts.get(r.user) || 0) + 1);
+    }
+  }
+
+  const headers: string[] = [
+    tr('Name', 'نام'),
+    tr('Email', 'ایمیل'),
+    tr('Status', 'وضعیت'),
+    tr('Last Activity', 'آخرین فعالیت'),
+    tr('Group', 'گروه'),
+    tr('User Role', 'نقش کاربری'),
+    tr('AI Rules', 'قوانین AI'),
+  ];
+
+  if (extraCols.includes('handle')) headers.push(tr('Username', 'نام کاربری'));
+  if (extraCols.includes('concurrency')) headers.push(tr('Concurrency', 'هم‌زمانی'));
+  if (extraCols.includes('rpm')) headers.push('RPM');
+  if (extraCols.includes('balance')) headers.push(tr('Balance', 'اعتبار'));
+  if (extraCols.includes('requests')) headers.push(tr('Requests', 'درخواست'));
+  if (extraCols.includes('created')) headers.push(tr('Joined', 'عضویت'));
+  if (extraCols.includes('lastLogin')) headers.push(tr('Last Sign-In', 'آخرین ورود'));
+  if (extraCols.includes('notes')) headers.push(tr('Notes', 'یادداشت'));
+  headers.push(tr('Access', 'دسترسی'));
+
+  const lines: string[] = [];
+  if (includeHeader) {
+    lines.push(headers.map(sanitizeTab).join('\t'));
+  }
+
+  for (const user of users) {
+    const group = db.groups.find((g) => g.id === user.groupId);
+    const activeRoles = getActiveRolesForUser(db, user.id, now);
+    const rulesText =
+      user.role === 'admin'
+        ? tr('Workspace Admin', 'مدیر کل')
+        : activeRoles.length > 0
+        ? activeRoles.map((r) => loc(r.name)).join(' · ')
+        : tr('None assigned', 'بدون قانون');
+
+    const row: string[] = [
+      loc(user.name),
+      user.email,
+      user.active && user.online ? tr('Online', 'آنلاین') : tr('Offline', 'آفلاین'),
+      formatRelativeTime(user.lastActivity, lang, latinDigits, now),
+      loc(group?.name) || '–',
+      loc(ACCOUNT_ROLE_LABELS[user.role]),
+      rulesText,
+    ];
+
+    if (extraCols.includes('handle')) row.push(`@${user.handle}`);
+    if (extraCols.includes('concurrency'))
+      row.push(String(user.concurrency || tr('Default', 'پیش‌فرض')));
+    if (extraCols.includes('rpm')) row.push(String(user.rpm || tr('Default', 'پیش‌فرض')));
+    if (extraCols.includes('balance')) row.push(formatUsd(user.balance, lang, latinDigits));
+    if (extraCols.includes('requests')) row.push(String(requestCounts.get(user.id) || 0));
+    if (extraCols.includes('created'))
+      row.push(formatDate(user.created, lang, latinDigits, db.settings.timezone));
+    if (extraCols.includes('lastLogin'))
+      row.push(formatRelativeTime(user.lastLogin, lang, latinDigits, now));
+    if (extraCols.includes('notes')) row.push(user.notes || '–');
+    row.push(user.active ? tr('Active', 'فعال') : tr('Revoked', 'مسدود'));
+
+    lines.push(row.map(sanitizeTab).join('\t'));
+  }
+
+  return lines.join('\n');
+}
+
+/* ============================================================
+   UNIVERSAL TABLE PAGINATION (> 20 ENTRIES)
+   ============================================================ */
+
+export const DEFAULT_TABLE_PAGE_SIZE = 20;
+
+export interface PaginationResult<T> {
+  items: T[];
+  page: number;
+  pageSize: number;
+  totalItems: number;
+  totalPages: number;
+  startIndex: number;
+  endIndex: number;
+  hasPagination: boolean;
+}
+
+/**
+ * Paginates any table array with safe page clamping.
+ * `hasPagination` is true strictly when `items.length > pageSize` (default 20).
+ */
+export function paginateItems<T>(
+  items: T[],
+  requestedPage: number,
+  pageSize = DEFAULT_TABLE_PAGE_SIZE
+): PaginationResult<T> {
+  const safePageSize = Math.max(1, Math.floor(pageSize) || DEFAULT_TABLE_PAGE_SIZE);
+  const totalItems = items.length;
+  const totalPages = Math.max(1, Math.ceil(totalItems / safePageSize));
+  const page = Math.min(totalPages, Math.max(1, Math.floor(requestedPage) || 1));
+  const startOffset = (page - 1) * safePageSize;
+  const slice = items.slice(startOffset, startOffset + safePageSize);
+  const startIndex = totalItems === 0 ? 0 : startOffset + 1;
+  const endIndex = startOffset + slice.length;
+
+  return {
+    items: slice,
+    page,
+    pageSize: safePageSize,
+    totalItems,
+    totalPages,
+    startIndex,
+    endIndex,
+    hasPagination: totalItems > safePageSize,
+  };
+}
+
 

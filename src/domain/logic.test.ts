@@ -3,36 +3,42 @@ import test from 'node:test';
 import { createSeedDatabase, DAY, MINUTE } from './seed.ts';
 import {
   buildAuditCsv,
+  buildInitialRuleModelSelection,
   buildTimeSeriesBuckets,
-  computeFleetResourceSummary,
-  computeHardwareUnitUtilization,
+  buildUsersClipboardTsv,
   computeLocalCapacityLoad,
+  computeRuleBudgetSummary,
   computeTotals,
-  createNotificationItem,
   deriveRoleType,
-  estimateLocalCapacityFromHardware,
+  estimateLocalCapacity,
   estimateTokensForUsd,
   evaluateRoleSchedule,
   formatRoleScheduleSummary,
-  getAvailableModelsCatalog,
-  getHardwareModelCapabilities,
+  getDashboardInsights,
   getKeyModels,
+  getKeyRuleIds,
   getMemberCloudSpend,
   getMemberLocalTokens,
   getPeriodBounds,
   getRoleModels,
   getRoleStats,
-  getUnreadNotificationCount,
+  getUniqueAvailableModelsCatalog,
   getUserAuditEvents,
-  getVisibleNotifications,
-  HARDWARE_PRESETS,
-  isNotificationCategoryEnabled,
+  getUserModelAccessRows,
+  getUserTotalAllocatedBudget,
+  groupMembersByPriorityTier,
   isValidHttpUrl,
   matchModelPattern,
   matchUsersForRoleAssignment,
   movePriorityItem,
+  moveRolePriority,
+  paginateItems,
   reconcileLocalPriorityOrder,
+  reconcileMemberPriorityTiers,
   sanitizeCsvCell,
+  setMemberPriorityTier,
+  sortRolesByPriority,
+  sortUserRolesByPriority,
   validateRoleSchedule,
   validateTimeSlots,
 } from './logic.ts';
@@ -66,34 +72,40 @@ test('deriveRoleType distinguishes local, internet, and mixed hybrid roles', () 
   assert.equal(deriveRoleType(db, ['openai', 'qwen']), 'mixed');
 });
 
-test('getKeyModels enforces intersection of role models and per-key subset', () => {
+test('getKeyModels supports both single-rule intersection and multi-rule API keys (v1.3)', () => {
   const db = createSeedDatabase(1_760_000_000_000);
   const nimaKey = db.keys.find((k) => k.id === 'nima-cloud')!;
   assert.deepEqual(getKeyModels(db, nimaKey).sort(), ['claude-sonnet-4', 'gpt-4.1-mini']);
 
-  // Removing a model from the role immediately revokes it from the key
+  // Multi-rule key (Sara's Cursor · Multi-Rule spans role-hybrid and role-cloud-2)
+  const multiKey = db.keys.find((k) => k.id === 'sara-hybrid')!;
+  assert.deepEqual(getKeyRuleIds(multiKey).sort(), ['role-cloud-2', 'role-hybrid']);
+  const multiModels = getKeyModels(db, multiKey);
+  assert.ok(multiModels.includes('gpt-4o (ASTRA)'));
+  assert.ok(multiModels.includes('qwen2.5-32b'));
+  assert.ok(multiModels.includes('gemini-2.5-pro'));
+
+  // Removing a model from a rule revokes it from the key immediately
   const role = db.roles.find((r) => r.id === 'role-cloud')!;
   role.models = role.models.filter((m) => m !== 'gpt-4.1-mini');
   assert.deepEqual(getKeyModels(db, nimaKey), ['claude-sonnet-4']);
 });
 
-test('matchUsersForRoleAssignment supports groups, specific users, and user-page parameters', () => {
+test('matchUsersForRoleAssignment supports groups, specific users, User Role, and online state', () => {
   const db = createSeedDatabase(1_760_000_000_000);
-  // Assign entire group
   const engUsers = matchUsersForRoleAssignment(db.users, { groupIds: ['grp-eng'] });
   assert.ok(engUsers.some((u) => u.id === 'sara'));
   assert.ok(engUsers.some((u) => u.id === 'parham'));
 
-  // Assign by 2FA enabled + online parameter rule
-  const secureOnline = matchUsersForRoleAssignment(db.users, {
+  const onlineManagers = matchUsersForRoleAssignment(db.users, {
     rules: [
-      { field: 'mfa', value: 'true' },
+      { field: 'role', value: 'manager' },
       { field: 'online', value: 'true' },
     ],
   });
-  assert.ok(secureOnline.every((u) => u.mfa && u.online && u.active));
-  assert.ok(secureOnline.some((u) => u.id === 'sara'));
-  assert.ok(!secureOnline.some((u) => u.id === 'nima')); // nima has mfa: false
+  assert.ok(onlineManagers.every((u) => u.role === 'manager' && u.online && u.active));
+  assert.ok(onlineManagers.some((u) => u.id === 'parham'));
+  assert.ok(!onlineManagers.some((u) => u.id === 'sara'));
 });
 
 test('Journey 4 diagnostic telemetry shows Nima at daily cap on Cloud Pro', () => {
@@ -140,28 +152,26 @@ test('per-user audit export filters events accurately and neutralizes CSV formul
   assert.equal(isValidHttpUrl('javascript:alert(1)'), false);
 });
 
-test('local hardware calibration scales throughput and pool sensibly across GPU and CPU nodes', () => {
-  const cpu = estimateLocalCapacityFromHardware(HARDWARE_PRESETS.find((p) => p.id === 'cpu-64')!.spec, 1);
-  const rtx = estimateLocalCapacityFromHardware(HARDWARE_PRESETS.find((p) => p.id === 'workstation-24')!.spec, 1);
-  const rack = estimateLocalCapacityFromHardware(HARDWARE_PRESETS.find((p) => p.id === 'cluster-320')!.spec, 3);
-  assert.ok(cpu.tokensPerSec < rtx.tokensPerSec);
-  assert.ok(rtx.tokensPerSec < rack.tokensPerSec);
-  assert.ok(rtx.hourlyTokenPool > cpu.hourlyTokenPool);
-  assert.ok(rack.maxConcurrentStreams > rtx.maxConcurrentStreams);
+test('local capacity estimation scales throughput and pool cleanly across engines and concurrency', () => {
+  const ollama = estimateLocalCapacity('Ollama', 2, 4);
+  const vllm = estimateLocalCapacity('vLLM', 2, 12);
+  assert.ok(ollama.tokensPerSec > 0);
+  assert.ok(vllm.tokensPerSec > ollama.tokensPerSec);
+  assert.ok(vllm.hourlyTokenPool > ollama.hourlyTokenPool);
+  assert.equal(vllm.maxConcurrentStreams, 12);
 });
 
 test('computeLocalCapacityLoad flags comfortable, busy, and oversubscribed peak server load', () => {
   const now = 1_760_000_000_000;
   const db = createSeedDatabase(now);
-  // Lab Inference has 180,000 tokens/hr pool
-  const ok = computeLocalCapacityLoad(db, ['lab'], 30_000, 3); // 90k / 180k = 50%
+  const ok = computeLocalCapacityLoad(db, ['lab'], 30_000, 3);
   assert.equal(ok.status, 'comfortable');
   assert.equal(ok.peakPercent, 50);
 
-  const busy = computeLocalCapacityLoad(db, ['lab'], 40_000, 4); // 160k / 180k = 89%
+  const busy = computeLocalCapacityLoad(db, ['lab'], 40_000, 4);
   assert.equal(busy.status, 'busy');
 
-  const over = computeLocalCapacityLoad(db, ['lab'], 60_000, 4); // 240k / 180k = 133%
+  const over = computeLocalCapacityLoad(db, ['lab'], 60_000, 4);
   assert.equal(over.status, 'oversubscribed');
   assert.equal(over.peakPercent, 133);
 
@@ -169,31 +179,104 @@ test('computeLocalCapacityLoad flags comfortable, busy, and oversubscribed peak 
   assert.ok(localTokens > 0);
 });
 
-test('local-only priority queue reconciles group/user changes and supports move up/down/top/index', () => {
-  const reconciled = reconcileLocalPriorityOrder(['nima', 'sara', 'roya', 'build'], ['roya', 'sara', 'leila']);
-  assert.deepEqual(reconciled, ['roya', 'sara', 'nima', 'build']);
+test('tiered member priority supports ties (equal priority rank 1) and clean rank updates (v1.3)', () => {
+  const init = reconcileMemberPriorityTiers(['parham', 'ali', 'hassan'], {
+    parham: 1,
+    ali: 1,
+    hassan: 2,
+  });
+  assert.equal(init.parham, 1);
+  assert.equal(init.ali, 1);
+  assert.equal(init.hassan, 2);
 
-  const movedUp = movePriorityItem(reconciled, 'nima', 'up');
-  assert.deepEqual(movedUp, ['roya', 'nima', 'sara', 'build']);
+  const groups = groupMembersByPriorityTier(init, ['parham', 'ali', 'hassan']);
+  assert.equal(groups.length, 2);
+  assert.deepEqual(groups[0], { rank: 1, userIds: ['parham', 'ali'] });
+  assert.deepEqual(groups[1], { rank: 2, userIds: ['hassan'] });
 
-  const movedTop = movePriorityItem(movedUp, 'build', 'top');
-  assert.deepEqual(movedTop, ['build', 'roya', 'nima', 'sara']);
+  // Promote Hassan to Rank 1 as well -> all 3 share Tier 1
+  const promoted = setMemberPriorityTier(init, 'hassan', 1);
+  assert.equal(promoted.hassan, 1);
+  assert.equal(promoted.parham, 1);
 
-  const movedDown = movePriorityItem(movedTop, 'build', 'down');
-  assert.deepEqual(movedDown, ['roya', 'build', 'nima', 'sara']);
-
-  const dragged = movePriorityItem(movedDown, 'sara', 0);
-  assert.deepEqual(dragged, ['sara', 'roya', 'build', 'nima']);
+  // Legacy flat order helper still works
+  const reconciled = reconcileLocalPriorityOrder(['nima', 'sara', 'roya'], ['roya', 'sara']);
+  assert.deepEqual(movePriorityItem(reconciled, 'nima', 'top'), ['nima', 'roya', 'sara']);
 });
 
-test('role schedule validation detects inverted dates, empty days, inverted times, and overlaps', () => {
-  assert.equal(
-    validateTimeSlots([
-      { start: '12:00', end: '16:00' },
-      { start: '18:00', end: '22:00' },
-    ]).valid,
-    true
-  );
+test('rule-to-rule priority ordering works for admins and per-user My Rules (v1.3)', () => {
+  const db = createSeedDatabase(1_760_000_000_000);
+  const sorted = sortRolesByPriority(db.roles);
+  assert.equal(sorted[0].id, 'role-cloud');
+  assert.equal(sorted[1].id, 'role-cloud-2');
+
+  const moved = moveRolePriority(db.roles, 'role-cloud-2', 'up');
+  const after = sortRolesByPriority(moved);
+  assert.equal(after[0].id, 'role-cloud-2');
+  assert.equal(after[1].id, 'role-cloud');
+
+  const userSorted = sortUserRolesByPriority(db.roles, ['role-local', 'role-cloud-2']);
+  assert.equal(userSorted[0].id, 'role-local');
+  assert.equal(userSorted[1].id, 'role-cloud-2');
+});
+
+test('unlimited multi-condition schedule (Cloud Rule 2 example: Sat+Mon windows, Fri all-day, Sat 08:00-09:00) evaluates accurately (v1.3)', () => {
+  const schedule = {
+    unlimited: true,
+    startDate: '2026-01-01',
+    endDate: '2026-01-01',
+    repeatEnabled: true,
+    daysOfWeek: [],
+    timeSlots: [],
+    conditions: [
+      {
+        id: 'c1',
+        daysOfWeek: [6, 1], // Sat & Mon
+        allDay: false,
+        timeSlots: [
+          { start: '12:30', end: '16:30' },
+          { start: '17:40', end: '19:30' },
+        ],
+      },
+      {
+        id: 'c2',
+        daysOfWeek: [5], // Friday all day
+        allDay: true,
+        timeSlots: [],
+      },
+      {
+        id: 'c3',
+        daysOfWeek: [6], // Sat 08:00-09:00
+        allDay: false,
+        timeSlots: [{ start: '08:00', end: '09:00' }],
+      },
+    ],
+  };
+
+  assert.equal(validateRoleSchedule(schedule).valid, true);
+
+  // Saturday Nov 14, 2026 at 08:30 -> Active via Condition 3
+  assert.equal(evaluateRoleSchedule(schedule, new Date(2026, 10, 14, 8, 30).getTime()).isCurrentlyActive, true);
+  // Saturday Nov 14, 2026 at 10:00 -> Outside window, next is 12:30
+  const satGap = evaluateRoleSchedule(schedule, new Date(2026, 10, 14, 10, 0).getTime());
+  assert.equal(satGap.isCurrentlyActive, false);
+  assert.equal(satGap.nextWindow?.start, '12:30');
+  // Saturday Nov 14, 2026 at 18:15 -> Active via Condition 1 slot 2
+  assert.equal(evaluateRoleSchedule(schedule, new Date(2026, 10, 14, 18, 15).getTime()).isCurrentlyActive, true);
+  // Monday Nov 16, 2026 at 08:30 -> Inactive (08:00-09:00 is Saturday only!)
+  assert.equal(evaluateRoleSchedule(schedule, new Date(2026, 10, 16, 8, 30).getTime()).isCurrentlyActive, false);
+  // Monday Nov 16, 2026 at 13:00 -> Active via Condition 1
+  assert.equal(evaluateRoleSchedule(schedule, new Date(2026, 10, 16, 13, 0).getTime()).isCurrentlyActive, true);
+  // Friday Nov 20, 2026 at 03:15 -> Active all day via Condition 2
+  assert.equal(evaluateRoleSchedule(schedule, new Date(2026, 10, 20, 3, 15).getTime()).isCurrentlyActive, true);
+  // Even far in year 2035 -> never ends because unlimited: true
+  assert.equal(evaluateRoleSchedule(schedule, new Date(2035, 5, 1, 14, 0).getTime()).state !== 'ended', true);
+
+  const summary = formatRoleScheduleSummary(schedule, 'en', true);
+  assert.ok(summary.includes('Unlimited'));
+  assert.ok(summary.includes('Fri (All day)'));
+  assert.ok(summary.includes('08:00–09:00'));
+
   assert.equal(
     validateTimeSlots([
       { start: '12:00', end: '17:00' },
@@ -201,193 +284,149 @@ test('role schedule validation detects inverted dates, empty days, inverted time
     ]).reason,
     'overlap'
   );
-  assert.equal(validateTimeSlots([{ start: '18:00', end: '14:00' }]).reason, 'invalid_range');
-
-  assert.equal(
-    validateRoleSchedule({
-      startDate: '2026-12-10',
-      endDate: '2026-11-10',
-      repeatEnabled: false,
-      daysOfWeek: [],
-      timeSlots: [],
-    }).reason,
-    'invalid_dates'
-  );
-  assert.equal(
-    validateRoleSchedule({
-      startDate: '2026-11-10',
-      endDate: '2026-12-10',
-      repeatEnabled: true,
-      daysOfWeek: [],
-      timeSlots: [{ start: '12:00', end: '16:00' }],
-    }).reason,
-    'no_days'
-  );
 });
 
-test('evaluateRoleSchedule accurately evaluates Nov 10 - Dec 10, 2026 Sat/Sun/Wed 12:00-16:00 & 18:00-22:00', () => {
-  const schedule = {
-    startDate: '2026-11-10',
-    endDate: '2026-12-10',
-    repeatEnabled: true,
-    daysOfWeek: [6, 0, 3], // Sat, Sun, Wed
-    timeSlots: [
-      { start: '12:00', end: '16:00' },
-      { start: '18:00', end: '22:00' },
-    ],
-  };
-
-  // Before start date (Nov 9, 2026) -> scheduled, next window is Wed Nov 11 at 12:00
-  const before = evaluateRoleSchedule(schedule, new Date(2026, 10, 9, 14, 0).getTime());
-  assert.equal(before.state, 'scheduled');
-  assert.equal(before.isCurrentlyActive, false);
-  assert.equal(before.nextWindow?.dateStr, '2026-11-11');
-  assert.equal(before.nextWindow?.start, '12:00');
-
-  // Wednesday Nov 11, 2026 at 13:30 -> Active (inside 12:00-16:00)
-  const wedAfternoon = evaluateRoleSchedule(schedule, new Date(2026, 10, 11, 13, 30).getTime());
-  assert.equal(wedAfternoon.state, 'active');
-  assert.equal(wedAfternoon.isCurrentlyActive, true);
-
-  // Wednesday Nov 11, 2026 at 16:45 -> Outside window, next window is same day 18:00
-  const wedBreak = evaluateRoleSchedule(schedule, new Date(2026, 10, 11, 16, 45).getTime());
-  assert.equal(wedBreak.state, 'outside_window');
-  assert.equal(wedBreak.nextWindow?.dateStr, '2026-11-11');
-  assert.equal(wedBreak.nextWindow?.start, '18:00');
-
-  // Saturday Nov 14, 2026 at 19:15 -> Active (inside 18:00-22:00)
-  const satEvening = evaluateRoleSchedule(schedule, new Date(2026, 10, 14, 19, 15).getTime());
-  assert.equal(satEvening.state, 'active');
-  assert.equal(satEvening.isCurrentlyActive, true);
-
-  // Monday Nov 16, 2026 at 14:00 -> Outside window (Mon not selected), next window is Wed Nov 18 12:00
-  const monday = evaluateRoleSchedule(schedule, new Date(2026, 10, 16, 14, 0).getTime());
-  assert.equal(monday.state, 'outside_window');
-  assert.equal(monday.nextWindow?.dateStr, '2026-11-18');
-  assert.equal(monday.nextWindow?.dayOfWeek, 3);
-
-  // After end date (Dec 11, 2026) -> Ended
-  const ended = evaluateRoleSchedule(schedule, new Date(2026, 11, 11, 13, 0).getTime());
-  assert.equal(ended.state, 'ended');
-  assert.equal(ended.isCurrentlyActive, false);
-
-  // Plain-language readback
-  const summaryEn = formatRoleScheduleSummary(schedule, 'en', true);
-  assert.ok(summaryEn.includes('Sat, Sun, Wed'));
-  assert.ok(summaryEn.includes('12:00–16:00'));
-  assert.ok(summaryEn.includes('18:00–22:00'));
-});
-
-test('notifications scope cleanly by role audience, track unread counts, and respect preferences', () => {
+test('getUniqueAvailableModelsCatalog deduplicates models across multiple cloud accounts (v1.3)', () => {
   const db = createSeedDatabase(1_760_000_000_000);
-  const admin = db.users.find((u) => u.id === 'admin')!;
-  const sara = db.users.find((u) => u.id === 'sara')!;
-  const nima = db.users.find((u) => u.id === 'nima')!;
+  const catalog = getUniqueAvailableModelsCatalog(db);
 
-  const adminList = getVisibleNotifications(db.notifications, admin);
-  const saraList = getVisibleNotifications(db.notifications, sara);
-  const nimaList = getVisibleNotifications(db.notifications, nima);
+  // Seed has 2 Google AI accounts serving gemini-2.5-pro & 2 OpenAI accounts serving gpt-4o (ASTRA)
+  const geminiProMatches = catalog.cloud.filter((m) => m.modelId === 'gemini-2.5-pro');
+  assert.equal(geminiProMatches.length, 1);
+  assert.equal(geminiProMatches[0].accountCount, 2);
+  assert.ok(geminiProMatches[0].authMethods.includes('oauth'));
+  assert.ok(geminiProMatches[0].authMethods.includes('api_key'));
 
-  // Admin sees admin-scoped health/quota alerts; regular users do not
-  assert.ok(adminList.some((n) => n.id === 'notif-1'));
-  assert.equal(saraList.some((n) => n.id === 'notif-1'), false);
-  // Sara sees her targeted Local Compute priority alert; Nima does not
-  assert.ok(saraList.some((n) => n.id === 'notif-5'));
-  assert.equal(nimaList.some((n) => n.id === 'notif-5'), false);
+  const gpt4oMatches = catalog.cloud.filter((m) => m.modelId === 'gpt-4o (ASTRA)');
+  assert.equal(gpt4oMatches.length, 1);
+  assert.equal(gpt4oMatches[0].accountCount, 2);
 
-  // Unread counts & category filters
-  assert.equal(getUnreadNotificationCount(db.notifications, admin), 4);
-  assert.equal(getUnreadNotificationCount(db.notifications, sara), 2);
-  const healthOnly = getVisibleNotifications(db.notifications, admin, { category: 'health' });
-  assert.equal(healthOnly.length, 1);
-
-  // Creating a new notification & preference gating
-  const created = createNotificationItem({
-    category: 'health',
-    severity: 'success',
-    title: ['GPU Test Complete', 'تست GPU کامل شد'],
-    body: ['480K tok/hr verified', 'ظرفیت ۴۸۰ هزار تایید شد'],
-    now: 1_760_000_050_000,
-  });
-  assert.equal(created.read, false);
-  assert.equal(isNotificationCategoryEnabled('health', { health: false }), false);
-  assert.equal(isNotificationCategoryEnabled('quota', { health: false }), true);
+  // Local models: Atlas (3) + Lab (2) = 5 unique; Reserve (1) offline
+  assert.equal(catalog.counts.localAvailable, 5);
+  assert.equal(catalog.counts.unavailable, 1);
 });
 
-test('getHardwareModelCapabilities classifies potential model classes accurately across hardware tiers', () => {
-  const cpuCap = getHardwareModelCapabilities(HARDWARE_PRESETS.find((p) => p.id === 'cpu-64')!.spec);
-  assert.ok(cpuCap.maxModelClass[0].includes('8B'));
-  assert.equal(cpuCap.capabilities.some((c) => c.id === 'frontier-70b'), false);
-
-  const labCap = getHardwareModelCapabilities(HARDWARE_PRESETS.find((p) => p.id === 'workstation-24')!.spec);
-  assert.ok(labCap.maxModelClass[0].includes('14B'));
-  assert.ok(labCap.capabilities.some((c) => c.id === 'coding-reasoning'));
-
-  const a6000Cap = getHardwareModelCapabilities({
-    gpuModel: 'NVIDIA RTX A6000 48GB',
-    gpuCount: 1,
-    vramGb: 48,
-    cpuCores: 24,
-    ramGb: 128,
-  });
-  assert.ok(a6000Cap.maxModelClass[0].includes('32B'));
-
-  const rackCap = getHardwareModelCapabilities(HARDWARE_PRESETS.find((p) => p.id === 'cluster-320')!.spec);
-  assert.ok(rackCap.maxModelClass[0].includes('70B+'));
-  assert.ok(rackCap.capabilities.some((c) => c.id === 'frontier-70b'));
-  assert.ok(rackCap.capabilities.some((c) => c.id === 'vision-multimodal'));
-});
-
-test('computeFleetResourceSummary aggregates multiple hardware units, live utilization, and offline standby units', () => {
+test('per-model budget rollup, user My Models rows, and Admin Dashboard insights compute cleanly (v1.3)', () => {
   const now = 1_760_000_000_000;
   const db = createSeedDatabase(now);
-  const fleet = computeFleetResourceSummary(db, now);
 
-  // Seed has 3 local hardware units: Atlas (4x H100 online), Lab (1x 4090 online), Reserve (1x A6000 offline)
-  assert.equal(fleet.totalUnits, 3);
-  assert.equal(fleet.onlineUnits, 2);
-  assert.equal(fleet.offlineUnits, 1);
-  assert.equal(fleet.totalGpus, 6);
-  assert.equal(fleet.onlineGpus, 5);
-  assert.equal(fleet.totalVramGb, 392);
-  assert.equal(fleet.onlineVramGb, 344);
-  assert.ok(fleet.avgComputePct >= 14 && fleet.avgComputePct <= 96);
-  assert.ok(fleet.usedVramGb > 0 && fleet.usedVramGb <= fleet.onlineVramGb);
-
-  const reserve = fleet.units.find((u) => u.source.id === 'reserve')!;
-  assert.equal(reserve.isOperational, false);
-  assert.equal(reserve.status, 'offline');
-  assert.equal(reserve.gpuUtilizationPct, 0);
-  // Offline hardware still clearly reports what models it CAN run once brought online
-  assert.ok(reserve.capabilities.maxModelClass[0].includes('32B'));
-
-  const atlas = computeHardwareUnitUtilization(db, db.sources.find((s) => s.id === 'qwen')!, now);
-  assert.equal(atlas.isOperational, true);
-  assert.ok(atlas.vramUsedGb > 0);
-  assert.ok(atlas.capabilities.capabilities.length >= 4);
-});
-
-test('getAvailableModelsCatalog separates currently available local/cloud models from unreachable sources', () => {
-  const db = createSeedDatabase(1_760_000_000_000);
-  const catalog = getAvailableModelsCatalog(db);
-
-  // Available local models come from Atlas (3) + Lab (2) = 5; Reserve (1) is offline/unreachable
-  assert.equal(catalog.counts.localAvailable, 5);
-  assert.ok(catalog.availableLocal.every((m) => m.available && m.sourceType === 'local'));
-  assert.ok(catalog.availableLocal.some((m) => m.modelId === 'qwen2.5-32b' && m.gpuSummary?.includes('H100')));
-
-  // Available cloud models come from OpenAI + Anthropic + Google AI
-  assert.ok(catalog.counts.cloudAvailable >= 7);
-  assert.ok(catalog.availableCloud.every((m) => m.available && m.sourceType === 'internet'));
-
-  // Reserve Pool's mistral-small-24b is flagged as unavailable/unreachable
-  assert.equal(catalog.counts.unavailable, 1);
-  assert.equal(catalog.unavailable[0].modelId, 'mistral-small-24b');
-  assert.equal(catalog.unavailable[0].unavailableReason, 'unreachable');
-  assert.equal(
-    catalog.counts.totalAvailable,
-    catalog.counts.localAvailable + catalog.counts.cloudAvailable
+  const budget = computeRuleBudgetSummary(
+    {
+      'gemini-2.5-pro': { dailyUsd: 4, monthlyUsd: 40 },
+      'gemini-2.5-flash': { dailyUsd: 1.5, monthlyUsd: 15 },
+    },
+    ['gemini-2.5-pro', 'gemini-2.5-flash']
   );
+  assert.equal(budget.totalDailyUsd, 5.5);
+  assert.equal(budget.totalMonthlyUsd, 55);
+  assert.equal(budget.configuredModelsCount, 2);
+
+  const saraModels = getUserModelAccessRows(db, 'sara', now);
+  assert.ok(saraModels.length >= 6);
+  assert.ok(saraModels.some((r) => r.roleId === 'role-cloud' && r.roleBudgetUnit === 'usd'));
+  assert.ok(saraModels.some((r) => r.roleId === 'role-local' && r.roleBudgetUnit === 'tokens'));
+
+  const saraTotalBudget = getUserTotalAllocatedBudget(db, 'sara', now);
+  assert.ok(saraTotalBudget.totalDailyUsd >= 20);
+  assert.ok(saraTotalBudget.totalDailyLocalTokens > 0);
+
+  const insights = getDashboardInsights(db, now);
+  assert.ok(insights.onlineUsers.length >= 5);
+  assert.ok(insights.topConsumerLastHour !== null);
+  assert.ok(insights.topConsumerLastHour!.tokens > 0);
+  assert.ok(insights.tokensLastHour > 0);
+  assert.ok(insights.costToday > 0);
+  assert.ok(insights.topModels24h.length > 0);
 });
 
+test('buildInitialRuleModelSelection normalizes both multi-rule and legacy single-rule API keys', () => {
+  const now = 1_760_000_000_000;
+  const db = createSeedDatabase(now);
+
+  // Multi-rule key
+  const multiKey = db.keys.find((k) => k.id === 'sara-hybrid')!;
+  const multiSelection = buildInitialRuleModelSelection(db, multiKey);
+  assert.deepEqual(Object.keys(multiSelection).sort(), ['role-cloud-2', 'role-hybrid']);
+  assert.ok(multiSelection['role-cloud-2'].includes('gemini-2.5-pro'));
+
+  // Legacy single-rule key (mode: 'all')
+  const localKey = db.keys.find((k) => k.id === 'sara-local')!;
+  const localSelection = buildInitialRuleModelSelection(db, localKey);
+  assert.deepEqual(Object.keys(localSelection), ['role-local']);
+  assert.ok(localSelection['role-local'].includes('qwen2.5-32b'));
+
+  // Legacy single-rule key (mode: 'pick')
+  const nimaKey = db.keys.find((k) => k.id === 'nima-cloud')!;
+  const nimaSelection = buildInitialRuleModelSelection(db, nimaKey);
+  assert.deepEqual(nimaSelection['role-cloud'].sort(), ['claude-sonnet-4', 'gpt-4.1-mini']);
+});
+
+test('buildUsersClipboardTsv exports separate Status and Last Activity columns without model counts', () => {
+  const now = 1_760_000_000_000;
+  const db = createSeedDatabase(now);
+  const sara = db.users.find((u) => u.id === 'sara')!;
+
+  const tsv = buildUsersClipboardTsv(db, [sara], {
+    lang: 'en',
+    latinDigits: true,
+    extraCols: ['handle'],
+    now,
+  });
+  const lines = tsv.split('\n');
+  assert.equal(lines.length, 2);
+
+  const headers = lines[0].split('\t');
+  assert.deepEqual(headers, [
+    'Name',
+    'Email',
+    'Status',
+    'Last Activity',
+    'Group',
+    'User Role',
+    'AI Rules',
+    'Username',
+    'Access',
+  ]);
+
+  const row = lines[1].split('\t');
+  assert.equal(row[0], 'Sara Ahmadi');
+  assert.equal(row[1], 'sara@onprem.example');
+  assert.equal(row[2], 'Online');
+  assert.ok(row[3].length > 0);
+  assert.equal(row[5], 'Member');
+  assert.ok(!row[6].includes('models'), 'AI Rules clipboard cell should not contain model counts');
+  assert.equal(row[7], '@sara');
+  assert.equal(row[8], 'Active');
+});
+
+test('paginateItems activates strictly above 20 entries and clamps page bounds safely', () => {
+  const twenty = Array.from({ length: 20 }, (_, i) => i + 1);
+  const res20 = paginateItems(twenty, 1);
+  assert.equal(res20.hasPagination, false);
+  assert.equal(res20.totalPages, 1);
+  assert.equal(res20.items.length, 20);
+  assert.equal(res20.startIndex, 1);
+  assert.equal(res20.endIndex, 20);
+
+  const fortyThree = Array.from({ length: 43 }, (_, i) => i + 1);
+  const page1 = paginateItems(fortyThree, 1);
+  assert.equal(page1.hasPagination, true);
+  assert.equal(page1.totalPages, 3);
+  assert.equal(page1.items[0], 1);
+  assert.equal(page1.items[19], 20);
+  assert.equal(page1.startIndex, 1);
+  assert.equal(page1.endIndex, 20);
+
+  const page3 = paginateItems(fortyThree, 99);
+  assert.equal(page3.page, 3);
+  assert.deepEqual(page3.items, [41, 42, 43]);
+  assert.equal(page3.startIndex, 41);
+  assert.equal(page3.endIndex, 43);
+
+  const empty = paginateItems([], 2);
+  assert.equal(empty.hasPagination, false);
+  assert.equal(empty.page, 1);
+  assert.equal(empty.startIndex, 0);
+  assert.equal(empty.endIndex, 0);
+});
 

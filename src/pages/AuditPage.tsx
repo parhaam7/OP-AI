@@ -10,6 +10,7 @@ import {
   EmptyState,
   PageHeader,
 } from '../components/ui/Primitives.tsx';
+import { TablePagination, usePagination } from '../components/ui/Pagination.tsx';
 
 export const AuditPage: React.FC = () => {
   const { db, updateDb, isAdmin, downloadFile, showToast, lang, latinDigits, tr, loc } = useApp();
@@ -37,6 +38,8 @@ export const AuditPage: React.FC = () => {
       );
     });
   }, [db.audit, query, methodFilter, authFilter, resultFilter]);
+
+  const auditPager = usePagination(filtered);
 
   const handleExport = () => {
     const stamp = new Date().toISOString().slice(0, 10);
@@ -103,10 +106,11 @@ export const AuditPage: React.FC = () => {
           className="rounded-xl border border-[var(--m3-outline-subtle)] bg-[var(--m3-surface-low)] px-3 py-2 text-xs"
         >
           <option value="all">{tr('All Auth', 'همه روش‌های ورود')}</option>
-          <option value="password">Password</option>
+          <option value="keycloak">Keycloak SSO</option>
+          <option value="oidc">OpenID Connect (OIDC)</option>
+          <option value="saml">SAML 2.0</option>
           <option value="emailOAuth">Email OAuth</option>
-          <option value="oidc">OIDC</option>
-          <option value="passkey">Passkey</option>
+          <option value="password">Password</option>
         </select>
         <select
           value={resultFilter}
@@ -137,7 +141,7 @@ export const AuditPage: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--m3-outline-subtle)]">
-                {filtered.slice(0, 80).map((evt) => (
+                {auditPager.items.map((evt) => (
                   <tr
                     key={evt.id}
                     onClick={() => setInspectEvent(evt)}
@@ -172,6 +176,14 @@ export const AuditPage: React.FC = () => {
                 ))}
               </tbody>
             </table>
+            <TablePagination
+              page={auditPager.page}
+              totalPages={auditPager.totalPages}
+              totalItems={auditPager.totalItems}
+              startIndex={auditPager.startIndex}
+              endIndex={auditPager.endIndex}
+              onPageChange={auditPager.setPage}
+            />
           </div>
         )}
       </div>

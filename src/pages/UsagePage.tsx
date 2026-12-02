@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ChevronDown,
   ChevronUp,
@@ -13,6 +13,7 @@ import {
   computeDistribution,
   computeTotals,
   defaultGranularityForPeriod,
+  getActiveRolesForUser,
   getPeriodBounds,
   rankUsers,
 } from '../domain/logic.ts';
@@ -38,8 +39,9 @@ import {
   SegmentedControl,
 } from '../components/ui/Primitives.tsx';
 import { DistributionChart, TimeSeriesChart } from '../components/ui/Charts.tsx';
+import { TablePagination, usePagination } from '../components/ui/Pagination.tsx';
 
-export const UsagePage: React.FC = () => {
+export const UsagePage: React.FC<{ initialKeyId?: string }> = ({ initialKeyId }) => {
   const {
     db,
     updateDb,
@@ -72,7 +74,13 @@ export const UsagePage: React.FC = () => {
   const [roleFilter, setRoleFilter] = useState('all');
   const [modelFilter, setModelFilter] = useState('all');
   const [sourceFilter, setSourceFilter] = useState('all');
-  const [keyFilter, setKeyFilter] = useState('all');
+  const [keyFilter, setKeyFilter] = useState(initialKeyId || 'all');
+
+  useEffect(() => {
+    if (initialKeyId) {
+      setKeyFilter(initialKeyId);
+    }
+  }, [initialKeyId]);
 
   const [moreFiltersOpen, setMoreFiltersOpen] = useState(false);
   const [reqTypeFilter, setReqTypeFilter] = useState<'all' | 'stream' | 'sync'>('all');
@@ -104,10 +112,33 @@ export const UsagePage: React.FC = () => {
 
   const granularity = granularityOverride || defaultGranularityForPeriod(period);
 
-  const allModels = useMemo(
-    () => [...new Set(db.usage.map((r) => r.model))].sort(),
-    [db.usage]
-  );
+  const allModels = useMemo(() => {
+    const scoped = isManagerOrAdmin
+      ? db.usage
+      : db.usage.filter((r) => r.user === currentUser?.id);
+    return [...new Set(scoped.map((r) => r.model))].sort();
+  }, [db.usage, isManagerOrAdmin, currentUser?.id]);
+
+  const filterableKeys = useMemo(() => {
+    if (!isManagerOrAdmin) {
+      return db.keys.filter((k) => k.user === currentUser?.id);
+    }
+    if (userFilter !== 'all') {
+      return db.keys.filter((k) => k.user === userFilter);
+    }
+    return db.keys;
+  }, [db.keys, isManagerOrAdmin, currentUser?.id, userFilter]);
+
+  const filterableRoles = useMemo(() => {
+    if (isManagerOrAdmin) return db.roles;
+    if (!currentUser) return [];
+    const active = getActiveRolesForUser(db, currentUser.id, now);
+    const activeIds = new Set(active.map((r) => r.id));
+    const usedIds = new Set(
+      db.usage.filter((r) => r.user === currentUser.id).map((r) => r.roleId)
+    );
+    return db.roles.filter((r) => activeIds.has(r.id) || usedIds.has(r.id));
+  }, [db, isManagerOrAdmin, currentUser, now]);
 
   const filteredRows = useMemo(() => {
     const minLat = Number(minLatency) || 0;
@@ -169,6 +200,10 @@ export const UsagePage: React.FC = () => {
       rankUsers(filteredRows, rankSort === 'requests' ? 'count' : rankSort).slice(0, rankLimit),
     [filteredRows, rankSort, rankLimit]
   );
+
+  const activeRequestRows = tab === 'errors' ? errorRows : filteredRows;
+  const requestsPagination = usePagination(activeRequestRows);
+  const rankingPagination = usePagination(ranked);
 
   const handleExport = (ext: 'csv' | 'xls') => {
     const csv = buildUsageCsv(db, filteredRows, isManagerOrAdmin, lang);
@@ -268,7 +303,11 @@ export const UsagePage: React.FC = () => {
             <>
               <select
                 value={userFilter}
-                onChange={(e) => setUserFilter(e.target.value)}
+                onChange={(e) => {
+                  setUserFilter(e.target.value);
+                  setKeyFilter('all');
+                }}
+                aria-label={tr('Filter by user', 'فیلتر بر اساس کاربر')}
                 className="rounded-xl border border-[var(--m3-outline-subtle)] bg-[var(--m3-surface-low)] px-3 py-2 text-xs"
               >
                 <option value="all">{tr('All Users', 'همه کاربران')}</option>
@@ -282,6 +321,7 @@ export const UsagePage: React.FC = () => {
               <select
                 value={groupFilter}
                 onChange={(e) => setGroupFilter(e.target.value)}
+                aria-label={tr('Filter by group', 'فیلتر بر اساس گروه')}
                 className="rounded-xl border border-[var(--m3-outline-subtle)] bg-[var(--m3-surface-low)] px-3 py-2 text-xs"
               >
                 <option value="all">{tr('All Groups', 'همه گروه‌ها')}</option>
@@ -295,12 +335,38 @@ export const UsagePage: React.FC = () => {
           )}
 
           <select
+            data-testid="usage-key-filter"
+            value={keyFilter}
+            onChange={(e) => setKeyFilter(e.target.value)}
+            aria-label={tr('Filter by API key', 'فیلتر بر اساس کلید API')}
+            className="rounded-xl border border-[var(--m3-outline-subtle)] bg-[var(--m3-surface-low)] px-3 py-2 text-xs font-medium"
+          >
+            <option value="all">
+              {isManagerOrAdmin ? tr('All API Keys', 'همه کلیدهای API') : tr('All My Keys', 'همه کلیدهای من')}
+            </option>
+            {filterableKeys.map((k) => {
+              const owner = isManagerOrAdmin ? db.users.find((u) => u.id === k.user) : null;
+              const suffix = k.secret.slice(-4);
+              const statusTag = !k.active ? ` (${tr('Revoked', 'لغوشده')})` : '';
+              return (
+                <option key={k.id} value={k.id}>
+                  {owner ? `${loc(owner.name)} · ` : ''}
+                  {k.name} (••••{suffix}){statusTag}
+                </option>
+              );
+            })}
+          </select>
+
+          <select
             value={roleFilter}
             onChange={(e) => setRoleFilter(e.target.value)}
+            aria-label={tr('Filter by rule', 'فیلتر بر اساس قانون')}
             className="rounded-xl border border-[var(--m3-outline-subtle)] bg-[var(--m3-surface-low)] px-3 py-2 text-xs"
           >
-            <option value="all">{tr('All Rules', 'همه قوانین')}</option>
-            {db.roles.map((r) => (
+            <option value="all">
+              {isManagerOrAdmin ? tr('All Rules', 'همه قوانین') : tr('All My Rules', 'همه قوانین من')}
+            </option>
+            {filterableRoles.map((r) => (
               <option key={r.id} value={r.id}>
                 {loc(r.name)}
               </option>
@@ -310,6 +376,7 @@ export const UsagePage: React.FC = () => {
           <select
             value={modelFilter}
             onChange={(e) => setModelFilter(e.target.value)}
+            aria-label={tr('Filter by model', 'فیلتر بر اساس مدل')}
             className="rounded-xl border border-[var(--m3-outline-subtle)] bg-[var(--m3-surface-low)] px-3 py-2 font-mono text-xs"
           >
             <option value="all">{tr('All Models', 'همه مدل‌ها')}</option>
@@ -324,6 +391,7 @@ export const UsagePage: React.FC = () => {
             <select
               value={sourceFilter}
               onChange={(e) => setSourceFilter(e.target.value)}
+              aria-label={tr('Filter by source', 'فیلتر بر اساس منبع')}
               className="rounded-xl border border-[var(--m3-outline-subtle)] bg-[var(--m3-surface-low)] px-3 py-2 text-xs"
             >
               <option value="all">{tr('All Sources', 'همه منابع')}</option>
@@ -376,7 +444,7 @@ export const UsagePage: React.FC = () => {
             >
               <option value="all">{tr('All Billing Modes', 'حالت محاسبه')}</option>
               <option value="cloud">{tr('Cloud (USD)', 'ابری (دلاری)')}</option>
-              <option value="local">{tr('Local GPU ($0)', 'محلی GPU')}</option>
+              <option value="local">{tr('Local ($0)', 'محلی')}</option>
             </select>
 
             <select
@@ -432,7 +500,7 @@ export const UsagePage: React.FC = () => {
           <div className="text-xs text-[var(--m3-text-muted)]">{tr('Cloud Spend', 'هزینه ابری')}</div>
           <div className="font-display mt-1.5 text-2xl font-bold tabular-nums ltr-isolate">{formatUsd(totals.cost, lang, latinDigits)}</div>
           <div className="text-[11px] text-[var(--m3-text-muted)]">
-            {formatNum(totals.localRequests, lang, latinDigits)} {tr('local req (GPU)', 'درخواست محلی')}
+            {formatNum(totals.localRequests, lang, latinDigits)} {tr('local req', 'درخواست محلی')}
           </div>
         </div>
         <div className="m3-card p-5">
@@ -540,6 +608,7 @@ export const UsagePage: React.FC = () => {
                   <tr className="border-b border-[var(--m3-outline-subtle)] bg-[var(--m3-surface-low)] text-[11px] text-[var(--m3-text-secondary)]">
                     <th className="px-4 py-3 text-start">{tr('Time', 'زمان')}</th>
                     {isManagerOrAdmin && <th className="px-3 py-3 text-start">{tr('User', 'کاربر')}</th>}
+                    <th className="px-3 py-3 text-start">{tr('API Key', 'کلید API')}</th>
                     <th className="px-3 py-3 text-start">{tr('Model', 'مدل')}</th>
                     <th className="px-3 py-3 text-start">{tr('Rule', 'قانون')}</th>
                     <th className="px-3 py-3 text-end">{tr('In / Out', 'ورودی / خروجی')}</th>
@@ -549,8 +618,9 @@ export const UsagePage: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--m3-outline-subtle)]">
-                  {(tab === 'errors' ? errorRows : filteredRows).slice(0, 60).map((row) => {
+                  {requestsPagination.items.map((row) => {
                     const u = db.users.find((x) => x.id === row.user);
+                    const k = db.keys.find((x) => x.id === row.key);
                     const r = db.roles.find((x) => x.id === row.roleId);
                     return (
                       <tr
@@ -569,6 +639,15 @@ export const UsagePage: React.FC = () => {
                         {isManagerOrAdmin && (
                           <td className="px-3 py-2.5 whitespace-nowrap font-medium">{loc(u?.name)}</td>
                         )}
+                        <td className="px-3 py-2.5 whitespace-nowrap text-[var(--m3-text-secondary)]">
+                          {k ? (
+                            <span className="font-medium text-[var(--m3-text)]">{k.name}</span>
+                          ) : (
+                            <span className="font-mono text-[11px] text-[var(--m3-text-muted)]">
+                              {row.key}
+                            </span>
+                          )}
+                        </td>
                         <td className="px-3 py-2.5 font-mono text-[11.5px] ltr-isolate whitespace-nowrap">
                           {row.model}
                         </td>
@@ -607,6 +686,15 @@ export const UsagePage: React.FC = () => {
               </table>
             </div>
           )}
+          <TablePagination
+            page={requestsPagination.page}
+            totalPages={requestsPagination.totalPages}
+            totalItems={requestsPagination.totalItems}
+            startIndex={requestsPagination.startIndex}
+            endIndex={requestsPagination.endIndex}
+            pageSize={requestsPagination.pageSize}
+            onPageChange={requestsPagination.setPage}
+          />
         </div>
       )}
 
@@ -649,17 +737,21 @@ export const UsagePage: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--m3-outline-subtle)]">
-                {ranked.map(({ userId, aggregate }, idx) => {
+                {rankingPagination.items.map(({ userId, aggregate }, idx) => {
                   const u = db.users.find((x) => x.id === userId);
                   const g = db.groups.find((x) => x.id === u?.groupId);
                   if (!u) return null;
+                  const globalRank =
+                    (rankingPagination.page - 1) * rankingPagination.pageSize + idx + 1;
                   return (
                     <tr
                       key={userId}
                       onClick={() => navigate('user-detail', u.id)}
                       className="cursor-pointer hover:bg-[var(--m3-surface-low)]"
                     >
-                      <td className="px-4 py-3 font-mono text-[var(--m3-text-muted)]">{idx + 1}</td>
+                      <td className="px-4 py-3 font-mono text-[var(--m3-text-muted)]">
+                        {globalRank}
+                      </td>
                       <td className="px-3 py-3 font-semibold">{loc(u.name)}</td>
                       <td className="px-3 py-3 text-[var(--m3-text-secondary)]">{loc(g?.name)}</td>
                       <td className="px-3 py-3 text-end font-mono">{formatNum(aggregate.count, lang, latinDigits)}</td>
@@ -672,6 +764,15 @@ export const UsagePage: React.FC = () => {
                 })}
               </tbody>
             </table>
+            <TablePagination
+              page={rankingPagination.page}
+              totalPages={rankingPagination.totalPages}
+              totalItems={rankingPagination.totalItems}
+              startIndex={rankingPagination.startIndex}
+              endIndex={rankingPagination.endIndex}
+              pageSize={rankingPagination.pageSize}
+              onPageChange={rankingPagination.setPage}
+            />
           </div>
         </div>
       )}
@@ -687,10 +788,11 @@ export const UsagePage: React.FC = () => {
           <div className="space-y-3 text-xs">
             {[
               [tr('Timestamp', 'زمان'), formatDate(inspectRow.time, lang, latinDigits, db.settings.timezone, { dateStyle: 'medium', timeStyle: 'medium' })],
+              [tr('API Key', 'کلید API'), db.keys.find((x) => x.id === inspectRow.key)?.name || inspectRow.key],
               [tr('Model', 'مدل'), inspectRow.model],
               [tr('Endpoint', 'مسیر API'), inspectRow.endpoint],
               [tr('Request Type / Kind', 'نوع درخواست'), `${inspectRow.type} · ${inspectRow.kind}`],
-              [tr('Billing Mode', 'حالت محاسبه'), inspectRow.sourceType === 'local' ? 'Local GPU ($0)' : 'Cloud USD'],
+              [tr('Billing Mode', 'حالت محاسبه'), inspectRow.sourceType === 'local' ? 'Local ($0)' : 'Cloud USD'],
               [tr('Input / Output / Cache', 'ورودی / خروجی / کش'), `${inspectRow.input} / ${inspectRow.output} / ${inspectRow.cache}`],
               [tr('USD Cost', 'هزینه دلاری'), formatUsd(inspectRow.cost, lang, latinDigits, 4)],
               [tr('Latency', 'زمان پاسخ'), `${inspectRow.latency} ms`],

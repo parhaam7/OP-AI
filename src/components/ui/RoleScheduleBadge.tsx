@@ -1,7 +1,12 @@
 import React from 'react';
 import { Calendar, CheckCircle2, Clock, PauseCircle } from 'lucide-react';
 import { useApp } from '../../context/AppContext.tsx';
-import { evaluateRoleSchedule, formatRoleScheduleSummary } from '../../domain/logic.ts';
+import {
+  evaluateRoleSchedule,
+  formatRoleScheduleSummary,
+  formatScheduleConditionSummary,
+  getEffectiveScheduleConditions,
+} from '../../domain/logic.ts';
 import { formatIsoDateShort, pickText, WEEKDAY_LABELS } from '../../domain/i18n.ts';
 import type { RoleSchedule } from '../../domain/types.ts';
 
@@ -26,7 +31,8 @@ export const RoleScheduleBadge: React.FC<RoleScheduleBadgeProps> = ({
     ? `${pickText(WEEKDAY_LABELS[evalResult.nextWindow.dayOfWeek].short, lang)} ${evalResult.nextWindow.start}`
     : null;
 
-  let toneClass = 'border-[var(--m3-outline-subtle)] bg-[var(--m3-surface-low)] text-[var(--m3-text-muted)]';
+  let toneClass =
+    'border-[var(--m3-outline-subtle)] bg-[var(--m3-surface-low)] text-[var(--m3-text-muted)]';
   let label = tr('Paused', 'متوقف');
   let Icon = PauseCircle;
 
@@ -44,7 +50,8 @@ export const RoleScheduleBadge: React.FC<RoleScheduleBadgeProps> = ({
       : tr('Outside schedule', 'خارج از بازه');
     Icon = Clock;
   } else if (evalResult.state === 'scheduled') {
-    toneClass = 'border-[var(--m3-primary)]/25 bg-[var(--m3-primary-container)] text-[var(--m3-on-primary-container)]';
+    toneClass =
+      'border-[var(--m3-primary)]/25 bg-[var(--m3-primary-container)] text-[var(--m3-on-primary-container)]';
     label = schedule
       ? tr(
           `Starts ${formatIsoDateShort(schedule.startDate, lang, latinDigits)}`,
@@ -66,23 +73,31 @@ export const RoleScheduleBadge: React.FC<RoleScheduleBadgeProps> = ({
     </span>
   );
 
+  const fullSummary = formatRoleScheduleSummary(schedule, lang, latinDigits);
+  const conditions = schedule ? getEffectiveScheduleConditions(schedule) : [];
+
   if (variant === 'compact') {
+    const compactDetail = !schedule
+      ? tr('Unlimited · 24/7', 'نامحدود · ۲۴/۷')
+      : schedule.repeatEnabled && conditions.length > 0
+      ? `${schedule.unlimited ? tr('Unlimited', 'نامحدود') + ' · ' : ''}${formatScheduleConditionSummary(
+          conditions[0],
+          lang
+        )}${conditions.length > 1 ? ` (+${conditions.length - 1})` : ''}`
+      : schedule.unlimited
+      ? tr('Unlimited · 24/7', 'نامحدود · ۲۴/۷')
+      : `${formatIsoDateShort(schedule.startDate, lang, latinDigits)} – ${formatIsoDateShort(
+          schedule.endDate,
+          lang,
+          latinDigits
+        )}`;
+
     return (
-      <div className="space-y-1">
+      <div className="space-y-1" title={fullSummary}>
         {badge}
-        {schedule && (
-          <div className="max-w-[230px] truncate text-[11px] text-[var(--m3-text-muted)] tabular-nums">
-            {schedule.repeatEnabled
-              ? `${WEEKDAY_ORDER_SUMMARY(schedule.daysOfWeek, lang)} · ${schedule.timeSlots
-                  .map((s) => `${s.start}–${s.end}`)
-                  .join(', ')}`
-              : `${formatIsoDateShort(schedule.startDate, lang, latinDigits)} – ${formatIsoDateShort(
-                  schedule.endDate,
-                  lang,
-                  latinDigits
-                )}`}
-          </div>
-        )}
+        <div className="max-w-[230px] truncate text-[11px] text-[var(--m3-text-muted)] tabular-nums">
+          {compactDetail}
+        </div>
       </div>
     );
   }
@@ -90,19 +105,7 @@ export const RoleScheduleBadge: React.FC<RoleScheduleBadgeProps> = ({
   return (
     <div className="space-y-1.5">
       {badge}
-      {schedule && (
-        <div className="text-xs text-[var(--m3-text-secondary)] tabular-nums">
-          {formatRoleScheduleSummary(schedule, lang, latinDigits)}
-        </div>
-      )}
+      <div className="text-xs text-[var(--m3-text-secondary)] tabular-nums">{fullSummary}</div>
     </div>
   );
 };
-
-function WEEKDAY_ORDER_SUMMARY(days: number[], lang: 'en' | 'fa'): string {
-  const order = [6, 0, 1, 2, 3, 4, 5];
-  return order
-    .filter((d) => days.includes(d))
-    .map((d) => pickText(WEEKDAY_LABELS[d].short, lang))
-    .join(lang === 'fa' ? '، ' : ', ');
-}

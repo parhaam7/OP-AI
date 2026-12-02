@@ -1,8 +1,7 @@
 import React from 'react';
 import { AppProvider, useApp } from './context/AppContext.tsx';
 import { Shell } from './components/Shell.tsx';
-import { ToastContainer } from './components/ui/Primitives.tsx';
-import { AuthPage, FirstLoginPasswordGate } from './pages/AuthPage.tsx';
+import { AuthPage, ForcePasswordChangeModal } from './pages/AuthPage.tsx';
 import { DashboardPage } from './pages/DashboardPage.tsx';
 import { RolesPage } from './pages/RolesPage.tsx';
 import { RoleWizardPage } from './pages/RoleWizardPage.tsx';
@@ -13,8 +12,9 @@ import { UsersPage } from './pages/UsersPage.tsx';
 import { UserDetailPage } from './pages/UserDetailPage.tsx';
 import { UsagePage } from './pages/UsagePage.tsx';
 import { KeysPage } from './pages/KeysPage.tsx';
+import { MyRulesPage } from './pages/MyRulesPage.tsx';
+import { MyModelsPage } from './pages/MyModelsPage.tsx';
 import { AuditPage } from './pages/AuditPage.tsx';
-import { NotificationsPage } from './pages/NotificationsPage.tsx';
 import { SettingsPage } from './pages/SettingsPage.tsx';
 import { ProfilePage } from './pages/ProfilePage.tsx';
 
@@ -22,21 +22,7 @@ const WorkspaceRouter: React.FC = () => {
   const { currentUser, isAdmin, isManagerOrAdmin, route } = useApp();
 
   if (!currentUser) {
-    return (
-      <>
-        <AuthPage />
-        <ToastContainer />
-      </>
-    );
-  }
-
-  if (currentUser.mustChangePassword) {
-    return (
-      <>
-        <FirstLoginPasswordGate />
-        <ToastContainer />
-      </>
-    );
+    return <AuthPage />;
   }
 
   const renderPage = () => {
@@ -44,22 +30,22 @@ const WorkspaceRouter: React.FC = () => {
       case 'dashboard':
         return <DashboardPage />;
       case 'roles':
-        return isManagerOrAdmin ? <RolesPage /> : <DashboardPage />;
+        return isManagerOrAdmin ? <RolesPage /> : <MyRulesPage />;
       case 'role-wizard':
-        return isManagerOrAdmin ? <RoleWizardPage editRoleId={route.id} /> : <DashboardPage />;
+        return isManagerOrAdmin ? <RoleWizardPage editRoleId={route.id} /> : <MyRulesPage />;
       case 'role-detail':
         return isManagerOrAdmin && route.id ? (
           <RoleDetailPage roleId={route.id} />
         ) : (
-          <DashboardPage />
+          <MyRulesPage />
         );
       case 'models':
-        return isAdmin ? <ModelsPage /> : <DashboardPage />;
+        return isManagerOrAdmin ? <ModelsPage /> : <MyModelsPage />;
       case 'model-detail':
-        return isAdmin && route.id ? (
+        return isManagerOrAdmin && route.id ? (
           <ModelDetailPage sourceId={route.id} />
         ) : (
-          <DashboardPage />
+          <MyModelsPage />
         );
       case 'users':
         return isManagerOrAdmin ? <UsersPage /> : <DashboardPage />;
@@ -69,12 +55,14 @@ const WorkspaceRouter: React.FC = () => {
         ) : (
           <DashboardPage />
         );
+      case 'my-rules':
+        return <MyRulesPage />;
+      case 'my-models':
+        return <MyModelsPage />;
       case 'usage':
-        return <UsagePage />;
+        return <UsagePage initialKeyId={route.id} />;
       case 'keys':
-        return !isAdmin ? <KeysPage initialTab={route.tab} /> : <DashboardPage />;
-      case 'notifications':
-        return <NotificationsPage />;
+        return <KeysPage initialTab={route.tab} />;
       case 'audit':
         return isManagerOrAdmin ? <AuditPage /> : <DashboardPage />;
       case 'settings':
@@ -87,17 +75,19 @@ const WorkspaceRouter: React.FC = () => {
   };
 
   return (
-    <>
-      <Shell>{renderPage()}</Shell>
-      <ToastContainer />
-    </>
+    <Shell>
+      {renderPage()}
+      {currentUser.mustChangePassword && <ForcePasswordChangeModal />}
+    </Shell>
   );
 };
 
-export default function App() {
+export function App() {
   return (
     <AppProvider>
       <WorkspaceRouter />
     </AppProvider>
   );
 }
+
+export default App;

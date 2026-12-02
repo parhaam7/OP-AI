@@ -1,14 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  Building2,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   Download,
-  KeyRound,
   Plus,
   RefreshCw,
-  ShieldCheck,
   Trash2,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext.tsx';
@@ -20,6 +19,7 @@ import {
   defaultGranularityForPeriod,
   getEffectiveRpm,
   getKeyModels,
+  getKeyRuleIds,
   getKeyState,
   getMemberCloudSpend,
   getMemberLocalRequests,
@@ -27,6 +27,7 @@ import {
   getPeriodBounds,
   getRoleModels,
   getUserAuditEvents,
+  getUserRankInRole,
   roleHasCloudModels,
   roleHasLocalModels,
 } from '../domain/logic.ts';
@@ -42,6 +43,7 @@ import {
 } from '../domain/i18n.ts';
 import type { AccountRole, ChartMetric, PeriodPreset } from '../domain/types.ts';
 import {
+  Drawer,
   EmptyState,
   ModelChips,
   PageHeader,
@@ -52,6 +54,7 @@ import {
 import { DistributionChart, TimeSeriesChart } from '../components/ui/Charts.tsx';
 import { UserPresenceStatus } from '../components/ui/UserPresenceStatus.tsx';
 import { RoleScheduleBadge } from '../components/ui/RoleScheduleBadge.tsx';
+import { TablePagination, usePagination } from '../components/ui/Pagination.tsx';
 
 type DetailTab = 'access' | 'activity' | 'roles' | 'keys' | 'security';
 
@@ -89,6 +92,11 @@ export const UserDetailPage: React.FC<{ userId: string }> = ({ userId }) => {
   const [balanceDelta, setBalanceDelta] = useState('');
   const [balanceNote, setBalanceNote] = useState('');
   const [assignRoleId, setAssignRoleId] = useState(db.roles[0]?.id || '');
+
+  // Group Management drawer (moved out of Settings into User Details)
+  const [groupDrawerOpen, setGroupDrawerOpen] = useState(false);
+  const [newGroupName, setNewGroupName] = useState('');
+  const [newGroupDesc, setNewGroupDesc] = useState('');
 
   const now = Date.now();
 
@@ -131,6 +139,19 @@ export const UserDetailPage: React.FC<{ userId: string }> = ({ userId }) => {
     [db, user]
   );
 
+  const membershipsList = useMemo(
+    () => (user ? db.memberships.filter((m) => m.user === user.id) : []),
+    [db.memberships, user]
+  );
+  const userKeysList = useMemo(
+    () => (user ? db.keys.filter((k) => k.user === user.id) : []),
+    [db.keys, user]
+  );
+
+  const membershipsPager = usePagination(membershipsList);
+  const userKeysPager = usePagination(userKeysList);
+  const userAuditPager = usePagination(userAuditEvents);
+
   if (!user) {
     return (
       <EmptyState
@@ -148,8 +169,8 @@ export const UserDetailPage: React.FC<{ userId: string }> = ({ userId }) => {
     );
   }
 
-  const memberships = db.memberships.filter((m) => m.user === user.id);
-  const userKeys = db.keys.filter((k) => k.user === user.id);
+  const memberships = membershipsList;
+  const userKeys = userKeysList;
 
   // Diagnostic check: "Why isn't this user's access working?"
   const diagnostics: string[] = [];
@@ -362,8 +383,8 @@ export const UserDetailPage: React.FC<{ userId: string }> = ({ userId }) => {
         }
       />
 
-      {/* Quick Control Strip: Online Status, Group, Account Role, 2FA, Master Access Toggle */}
-      <section className="grid gap-3 rounded-2xl border border-[var(--m3-outline-subtle)] bg-[var(--m3-surface)] p-4 sm:grid-cols-2 lg:grid-cols-5">
+      {/* Quick Control Strip: Online Status, Group, User Role, Master Access Toggle */}
+      <section className="grid gap-3 rounded-2xl border border-[var(--m3-outline-subtle)] bg-[var(--m3-surface)] p-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="flex flex-col justify-center">
           <span className="mb-1 text-[11px] font-medium text-[var(--m3-text-muted)]">
             {tr('Live Presence & Activity', 'وضعیت لحظه‌ای و آخرین فعالیت')}
@@ -378,10 +399,22 @@ export const UserDetailPage: React.FC<{ userId: string }> = ({ userId }) => {
         </div>
 
         <div>
-          <label className="block text-[11px] font-medium text-[var(--m3-text-muted)]">
-            {tr('Assigned Group', 'گروه کاربری')}
-          </label>
+          <div className="flex items-center justify-between gap-2">
+            <label className="block text-[11px] font-medium text-[var(--m3-text-muted)]">
+              {tr('Assigned Group', 'گروه کاربری')}
+            </label>
+            <button
+              type="button"
+              data-testid="manage-groups-btn"
+              onClick={() => setGroupDrawerOpen(true)}
+              className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[var(--m3-primary)] hover:underline"
+            >
+              <Plus className="h-3 w-3" />
+              <span>{tr('New / Manage', 'جدید / مدیریت')}</span>
+            </button>
+          </div>
           <select
+            aria-label={tr('Assigned Group', 'گروه کاربری')}
             value={user.groupId}
             onChange={(e) => {
               const g = db.groups.find((x) => x.id === e.target.value);
@@ -403,7 +436,7 @@ export const UserDetailPage: React.FC<{ userId: string }> = ({ userId }) => {
 
         <div>
           <label className="block text-[11px] font-medium text-[var(--m3-text-muted)]">
-            {tr('Account Rule', 'سطح حساب')}
+            {tr('User Role', 'نقش کاربری')}
           </label>
           <select
             value={user.role}
@@ -411,10 +444,10 @@ export const UserDetailPage: React.FC<{ userId: string }> = ({ userId }) => {
             onChange={(e) => {
               const nextRole = e.target.value as AccountRole;
               updateUserField({ role: nextRole }, 'user.role_change', [
-                `Changed account rule of ${user.email} to ${nextRole}`,
-                `تغییر سطح دسترسی ${user.email} به ${loc(ACCOUNT_ROLE_LABELS[nextRole])}`,
+                `Changed user role of ${user.email} to ${nextRole}`,
+                `تغییر نقش کاربری ${user.email} به ${loc(ACCOUNT_ROLE_LABELS[nextRole])}`,
               ]);
-              showToast(tr('Account rule updated', 'سطح دسترسی تغییر کرد'));
+              showToast(tr('User role updated', 'نقش کاربری تغییر کرد'));
             }}
             className="mt-1 w-full rounded-lg border border-[var(--m3-outline-subtle)] bg-[var(--m3-surface-low)] px-2.5 py-1.5 text-xs font-medium outline-none focus:border-[var(--m3-primary)] disabled:opacity-50"
           >
@@ -422,29 +455,6 @@ export const UserDetailPage: React.FC<{ userId: string }> = ({ userId }) => {
             <option value="manager">{loc(ACCOUNT_ROLE_LABELS.manager)}</option>
             <option value="user">{loc(ACCOUNT_ROLE_LABELS.user)}</option>
           </select>
-        </div>
-
-        <div className="flex items-center justify-between gap-2 rounded-xl bg-[var(--m3-surface-low)] px-3 py-2">
-          <div>
-            <div className="text-[11px] font-medium text-[var(--m3-text-muted)]">
-              {tr('2FA Security', 'احراز دومرحله‌ای')}
-            </div>
-            <div className="text-xs font-semibold text-[var(--m3-text)]">
-              {user.mfa ? tr('Enabled', 'فعال') : tr('Disabled', 'غیرفعال')}
-            </div>
-          </div>
-          <Switch
-            size="sm"
-            checked={user.mfa}
-            ariaLabel={tr('Toggle 2FA', 'تغییر وضعیت 2FA')}
-            onChange={(next) => {
-              updateUserField({ mfa: next }, 'user.mfa', [
-                `${next ? 'Enabled' : 'Disabled'} 2FA for ${user.email}`,
-                `${next ? 'فعال‌سازی' : 'غیرفعال‌سازی'} احراز دومرحله‌ای برای ${user.email}`,
-              ]);
-              showToast(next ? tr('2FA enabled', 'احراز دومرحله‌ای فعال شد') : tr('2FA disabled', 'احراز دومرحله‌ای غیرفعال شد'));
-            }}
-          />
         </div>
 
         <div className="flex items-center justify-between gap-2 rounded-xl bg-[var(--m3-surface-low)] px-3 py-2">
@@ -540,9 +550,7 @@ export const UserDetailPage: React.FC<{ userId: string }> = ({ userId }) => {
                 const localTokensHour = getMemberLocalTokens(db, user.id, role.id, HOUR, now);
                 const localReqs = getMemberLocalRequests(db, user.id, role.id, DAY, now);
                 const effRpm = getEffectiveRpm(user, role, mem);
-                const priorityRank = hasLocal && role.localPriorityOrder
-                  ? role.localPriorityOrder.indexOf(user.id) + 1
-                  : 0;
+                const priorityRank = getUserRankInRole(role, user.id) ?? 0;
                 return (
                   <div
                     key={mem.id}
@@ -559,8 +567,11 @@ export const UserDetailPage: React.FC<{ userId: string }> = ({ userId }) => {
                             {loc(role.name)}
                           </button>
                           {priorityRank > 0 && (
-                            <span className="rounded-md bg-[var(--m3-success-bg)] px-1.5 py-0.5 font-mono text-[10.5px] font-semibold text-[var(--m3-success)]">
-                              {tr(`Local Priority #${priorityRank}`, `اولویت محلی #${formatNum(priorityRank, lang, latinDigits)}`)}
+                            <span className="rounded-md bg-[var(--m3-primary-container)] px-1.5 py-0.5 font-mono text-[10.5px] font-semibold text-[var(--m3-on-primary-container)]">
+                              {tr(
+                                `Priority Rank #${priorityRank}`,
+                                `رتبه اولویت #${formatNum(priorityRank, lang, latinDigits)}`
+                              )}
                             </span>
                           )}
                         </div>
@@ -798,7 +809,7 @@ export const UserDetailPage: React.FC<{ userId: string }> = ({ userId }) => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--m3-outline-subtle)]">
-                {memberships.map((mem) => {
+                {membershipsPager.items.map((mem) => {
                   const role = db.roles.find((r) => r.id === mem.roleId);
                   if (!role) return null;
                   return (
@@ -850,6 +861,14 @@ export const UserDetailPage: React.FC<{ userId: string }> = ({ userId }) => {
                 })}
               </tbody>
             </table>
+            <TablePagination
+              page={membershipsPager.page}
+              totalPages={membershipsPager.totalPages}
+              totalItems={membershipsPager.totalItems}
+              startIndex={membershipsPager.startIndex}
+              endIndex={membershipsPager.endIndex}
+              onPageChange={membershipsPager.setPage}
+            />
           </div>
         </div>
       )}
@@ -878,8 +897,10 @@ export const UserDetailPage: React.FC<{ userId: string }> = ({ userId }) => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--m3-outline-subtle)]">
-                {userKeys.map((k) => {
-                  const role = db.roles.find((r) => r.id === k.roleId);
+                {userKeysPager.items.map((k) => {
+                  const ruleNames = getKeyRuleIds(k)
+                    .map((rid) => loc(db.roles.find((r) => r.id === rid)?.name))
+                    .filter(Boolean);
                   const state = getKeyState(db, k, now);
                   const tail = k.secret.slice(-4);
                   return (
@@ -888,7 +909,7 @@ export const UserDetailPage: React.FC<{ userId: string }> = ({ userId }) => {
                       <td className="px-3 py-3 font-mono text-[11px] text-[var(--m3-text-muted)] ltr-isolate">
                         sk-•••• {tail}
                       </td>
-                      <td className="px-3 py-3">{loc(role?.name)}</td>
+                      <td className="px-3 py-3">{ruleNames.join(' · ') || '–'}</td>
                       <td className="px-3 py-3">{formatNum(getKeyModels(db, k).length, lang, latinDigits)}</td>
                       <td className="px-3 py-3">
                         <span
@@ -896,33 +917,61 @@ export const UserDetailPage: React.FC<{ userId: string }> = ({ userId }) => {
                             state === 'active'
                               ? 'font-medium text-[var(--m3-success)]'
                               : state === 'revoked'
-                              ? 'font-medium text-[var(--m3-error)]'
+                              ? 'font-medium text-[var(--m3-text-muted)]'
                               : 'text-[var(--m3-warning)]'
                           }
                         >
-                          {state}
+                          {state === 'active'
+                            ? tr('Active', 'فعال')
+                            : state === 'revoked'
+                            ? tr('Disabled', 'غیرفعال')
+                            : state === 'expired'
+                            ? tr('Expired', 'منقضی')
+                            : tr('Paused', 'متوقف')}
                         </span>
                       </td>
                       <td className="px-4 py-3 text-end">
-                        {k.active && (
-                          <button
-                            type="button"
-                            onClick={() => {
+                        <div className="inline-flex items-center gap-2">
+                          <Switch
+                            size="sm"
+                            checked={k.active}
+                            ariaLabel={tr(
+                              `Toggle API key "${k.name}"`,
+                              `تغییر وضعیت کلید «${k.name}»`
+                            )}
+                            onChange={(next) => {
+                              const prevVal = k.active;
                               updateDb((prev) => ({
                                 ...prev,
-                                keys: prev.keys.map((x) => (x.id === k.id ? { ...x, active: false } : x)),
+                                keys: prev.keys.map((x) =>
+                                  x.id === k.id ? { ...x, active: next } : x
+                                ),
                               }));
-                              addAudit('key.revoke', [
-                                `Admin revoked key "${k.name}" belonging to ${user.email}`,
-                                `لغو کلید «${k.name}» متعلق به ${user.email}`,
-                              ], { targetUserId: user.id });
-                              showToast(tr('API key revoked', 'کلید API لغو شد'));
+                              addAudit(
+                                next ? 'key.enable' : 'key.disable',
+                                [
+                                  `Admin ${next ? 'activated' : 'disabled'} key "${k.name}" belonging to ${user.email}`,
+                                  `${next ? 'فعال‌سازی' : 'غیرفعال‌سازی'} کلید «${k.name}» متعلق به ${user.email}`,
+                                ],
+                                { targetUserId: user.id }
+                              );
+                              showToast(
+                                next
+                                  ? tr('API key activated', 'کلید API فعال شد')
+                                  : tr('API key disabled', 'کلید API غیرفعال شد'),
+                                {
+                                  undo: () =>
+                                    updateDb((prev) => ({
+                                      ...prev,
+                                      keys: prev.keys.map((x) =>
+                                        x.id === k.id ? { ...x, active: prevVal } : x
+                                      ),
+                                    })),
+                                }
+                              );
                             }}
-                            className="rounded-lg border border-[var(--m3-error)]/40 px-2.5 py-1 text-[11px] font-medium text-[var(--m3-error)] hover:bg-[var(--m3-error-bg)]"
-                          >
-                            {tr('Revoke', 'لغو کلید')}
-                          </button>
-                        )}
+                          />
+                        </div>
                       </td>
                     </tr>
                   );
@@ -930,6 +979,14 @@ export const UserDetailPage: React.FC<{ userId: string }> = ({ userId }) => {
               </tbody>
             </table>
           )}
+          <TablePagination
+            page={userKeysPager.page}
+            totalPages={userKeysPager.totalPages}
+            totalItems={userKeysPager.totalItems}
+            startIndex={userKeysPager.startIndex}
+            endIndex={userKeysPager.endIndex}
+            onPageChange={userKeysPager.setPage}
+          />
         </div>
       )}
 
@@ -1048,44 +1105,30 @@ export const UserDetailPage: React.FC<{ userId: string }> = ({ userId }) => {
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between rounded-xl border border-[var(--m3-outline-subtle)] p-3">
                   <div className="flex items-center gap-2.5">
-                    <ShieldCheck className="h-4 w-4 text-[var(--m3-primary)]" />
+                    <Building2 className="h-4 w-4 text-[var(--m3-primary)]" />
                     <div>
-                      <div className="text-xs font-semibold">{tr('Two-Factor Authentication (2FA)', 'احراز هویت دومرحله‌ای')}</div>
+                      <div className="text-xs font-semibold">
+                        {tr('Organizational SSO (Enterprise Auth)', 'ورود سازمانی (SSO)')}
+                      </div>
                       <div className="text-[11px] text-[var(--m3-text-muted)]">
-                        {tr('TOTP Authenticator app enforcement', 'الزام اپلیکیشن تایید هویت')}
+                        {user.oidcLinked
+                          ? tr('Linked to organization identity provider', 'متصل به سرویس احراز هویت سازمانی')
+                          : tr('Not yet linked to organizational SSO', 'هنوز به ورود سازمانی متصل نشده')}
                       </div>
                     </div>
                   </div>
                   <Switch
-                    checked={user.mfa}
+                    checked={Boolean(user.oidcLinked)}
                     onChange={(next) => {
-                      updateUserField({ mfa: next }, 'user.mfa', [
-                        `${next ? 'Enabled' : 'Disabled'} 2FA for ${user.email}`,
-                        `${next ? 'فعال‌سازی' : 'غیرفعال‌سازی'} 2FA برای ${user.email}`,
+                      updateUserField({ oidcLinked: next }, 'user.sso', [
+                        `${next ? 'Linked' : 'Unlinked'} Organizational SSO for ${user.email}`,
+                        `${next ? 'اتصال' : 'قطع اتصال'} ورود سازمانی برای ${user.email}`,
                       ]);
-                      showToast(tr('2FA setting updated', 'تنظیمات 2FA ذخیره شد'));
-                    }}
-                  />
-                </div>
-
-                <div className="flex items-center justify-between rounded-xl border border-[var(--m3-outline-subtle)] p-3">
-                  <div className="flex items-center gap-2.5">
-                    <KeyRound className="h-4 w-4 text-[var(--m3-primary)]" />
-                    <div>
-                      <div className="text-xs font-semibold">{tr('Passkey / WebAuthn', 'کلید عبور (Passkey)')}</div>
-                      <div className="text-[11px] text-[var(--m3-text-muted)]">
-                        {user.passkey ? tr('Registered on device', 'ثبت شده روی دستگاه') : tr('Not enrolled', 'ثبت نشده')}
-                      </div>
-                    </div>
-                  </div>
-                  <Switch
-                    checked={user.passkey}
-                    onChange={(next) => {
-                      updateUserField({ passkey: next }, 'user.passkey', [
-                        `${next ? 'Enabled' : 'Revoked'} passkey for ${user.email}`,
-                        `${next ? 'فعال‌سازی' : 'لغو'} کلید عبور برای ${user.email}`,
-                      ]);
-                      showToast(tr('Passkey updated', 'کلید عبور به‌روزرسانی شد'));
+                      showToast(
+                        next
+                          ? tr('Organizational SSO linked', 'ورود سازمانی متصل شد')
+                          : tr('Organizational SSO unlinked', 'اتصال ورود سازمانی قطع شد')
+                      );
                     }}
                   />
                 </div>
@@ -1232,7 +1275,7 @@ export const UserDetailPage: React.FC<{ userId: string }> = ({ userId }) => {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--m3-outline-subtle)]">
-                    {userAuditEvents.slice(0, 15).map((evt) => (
+                    {userAuditPager.items.map((evt) => (
                       <tr key={evt.id}>
                         <td className="py-2.5 whitespace-nowrap text-[var(--m3-text-secondary)]">
                           {formatRelativeTime(evt.time, lang, latinDigits, now)}
@@ -1259,9 +1302,211 @@ export const UserDetailPage: React.FC<{ userId: string }> = ({ userId }) => {
                 </table>
               </div>
             )}
+            <TablePagination
+              page={userAuditPager.page}
+              totalPages={userAuditPager.totalPages}
+              totalItems={userAuditPager.totalItems}
+              startIndex={userAuditPager.startIndex}
+              endIndex={userAuditPager.endIndex}
+              onPageChange={userAuditPager.setPage}
+              className="-mx-5 -mb-5 mt-3 rounded-b-2xl"
+            />
           </div>
         </div>
       )}
+
+      {/* Group Management Drawer (Select existing group, create new & assign immediately, or delete) */}
+      <Drawer
+        open={groupDrawerOpen}
+        onClose={() => setGroupDrawerOpen(false)}
+        title={tr('Manage User Groups', 'مدیریت گروه‌های کاربری')}
+        subtitle={tr(
+          `Select an existing group for ${loc(user.name)} or create a new group right here.`,
+          `گروه موجود را برای ${loc(user.name)} انتخاب کنید یا همین‌جا گروه جدیدی بسازید.`
+        )}
+      >
+        <div className="space-y-5">
+          {/* Create & Immediately Assign New Group */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const cleanName = newGroupName.trim();
+              if (!cleanName) return;
+              const id = `grp-${Date.now()}`;
+              const cleanDesc = newGroupDesc.trim();
+              updateDb((prev) => ({
+                ...prev,
+                groups: [
+                  ...prev.groups,
+                  {
+                    id,
+                    name: [cleanName, cleanName],
+                    description: [cleanDesc, cleanDesc],
+                    created: Date.now(),
+                  },
+                ],
+                users: prev.users.map((u) =>
+                  u.id === user.id ? { ...u, groupId: id } : u
+                ),
+              }));
+              addAudit(
+                'group.create',
+                [
+                  `Created group "${cleanName}" and assigned ${user.email}`,
+                  `ایجاد گروه «${cleanName}» و انتساب ${user.email}`,
+                ],
+                { method: 'POST', targetUserId: user.id }
+              );
+              setNewGroupName('');
+              setNewGroupDesc('');
+              showToast(
+                tr(
+                  `Group "${cleanName}" created and assigned`,
+                  `گروه «${cleanName}» ساخته و اختصاص داده شد`
+                )
+              );
+            }}
+            className="space-y-3 rounded-2xl border border-[var(--m3-outline-subtle)] bg-[var(--m3-surface-low)] p-4"
+          >
+            <div className="text-xs font-semibold text-[var(--m3-text)]">
+              {tr('Create New Group & Assign', 'ایجاد گروه جدید و انتساب به کاربر')}
+            </div>
+            <div className="space-y-2.5">
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-[var(--m3-text-secondary)]">
+                  {tr('Group Name', 'نام گروه')}
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={newGroupName}
+                  onChange={(e) => setNewGroupName(e.target.value)}
+                  placeholder={tr('e.g. Security Engineering', 'مثلاً مهندسی امنیت')}
+                  className="w-full rounded-xl border border-[var(--m3-outline)] bg-[var(--m3-surface)] px-3 py-2 text-xs outline-none focus:border-[var(--m3-primary)]"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-[var(--m3-text-secondary)]">
+                  {tr('Description (optional)', 'توضیح کوتاه (اختیاری)')}
+                </label>
+                <input
+                  type="text"
+                  value={newGroupDesc}
+                  onChange={(e) => setNewGroupDesc(e.target.value)}
+                  placeholder={tr('Short description of this team', 'توضیح کوتاه درباره این تیم')}
+                  className="w-full rounded-xl border border-[var(--m3-outline)] bg-[var(--m3-surface)] px-3 py-2 text-xs outline-none focus:border-[var(--m3-primary)]"
+                />
+              </div>
+              <button
+                type="submit"
+                data-testid="create-assign-group-btn"
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[var(--m3-primary)] px-4 py-2 text-xs font-semibold text-white hover:bg-[var(--m3-primary-hover)]"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>{tr('Create Group & Assign to User', 'ایجاد گروه و اختصاص به این کاربر')}</span>
+              </button>
+            </div>
+          </form>
+
+          {/* Existing Groups List */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between text-xs font-semibold text-[var(--m3-text)]">
+              <span>
+                {tr('Existing Groups', 'گروه‌های موجود')} (
+                {formatNum(db.groups.length, lang, latinDigits)})
+              </span>
+              <span className="text-[11px] font-normal text-[var(--m3-text-muted)]">
+                {tr('Click to assign', 'برای انتخاب کلیک کنید')}
+              </span>
+            </div>
+
+            <div className="divide-y divide-[var(--m3-outline-subtle)] rounded-2xl border border-[var(--m3-outline-subtle)] bg-[var(--m3-surface)]">
+              {db.groups.map((g) => {
+                const isSelected = user.groupId === g.id;
+                const memberCount = db.users.filter((u) => u.groupId === g.id).length;
+                return (
+                  <div
+                    key={g.id}
+                    className={`flex items-center justify-between gap-2 px-3.5 py-2.5 text-xs transition-colors ${
+                      isSelected ? 'bg-[var(--m3-primary-container)]/35' : ''
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (isSelected) return;
+                        updateUserField({ groupId: g.id }, 'user.group_change', [
+                          `Moved ${user.email} to group ${loc(g.name)}`,
+                          `انتقال ${user.email} به گروه ${loc(g.name)}`,
+                        ]);
+                        showToast(
+                          tr(`Assigned to "${loc(g.name)}"`, `به گروه «${loc(g.name)}» منتقل شد`)
+                        );
+                      }}
+                      className="flex min-w-0 flex-1 items-start gap-2 text-start"
+                    >
+                      <span
+                        className={`mt-1 h-2.5 w-2.5 shrink-0 rounded-full border ${
+                          isSelected
+                            ? 'border-[var(--m3-primary)] bg-[var(--m3-primary)]'
+                            : 'border-[var(--m3-outline)]'
+                        }`}
+                      />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 font-semibold text-[var(--m3-text)]">
+                          <span className="truncate">{loc(g.name)}</span>
+                          <span className="shrink-0 text-[10.5px] font-normal text-[var(--m3-text-muted)] tabular-nums">
+                            {formatNum(memberCount, lang, latinDigits)}{' '}
+                            {tr(memberCount === 1 ? 'member' : 'members', 'عضو')}
+                          </span>
+                        </div>
+                        {loc(g.description) && (
+                          <div className="truncate text-[11px] text-[var(--m3-text-muted)]">
+                            {loc(g.description)}
+                          </div>
+                        )}
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={db.groups.length <= 1}
+                      aria-label={tr(`Delete group "${loc(g.name)}"`, `حذف گروه «${loc(g.name)}»`)}
+                      onClick={() => {
+                        const fallback = db.groups.find((x) => x.id !== g.id);
+                        if (!fallback) return;
+                        updateDb((prev) => ({
+                          ...prev,
+                          groups: prev.groups.filter((x) => x.id !== g.id),
+                          users: prev.users.map((u) =>
+                            u.groupId === g.id ? { ...u, groupId: fallback.id } : u
+                          ),
+                          roles: prev.roles.map((r) => ({
+                            ...r,
+                            assignedGroupIds: r.assignedGroupIds.filter((id) => id !== g.id),
+                          })),
+                        }));
+                        addAudit(
+                          'group.delete',
+                          [
+                            `Deleted group "${loc(g.name)}"`,
+                            `حذف گروه «${loc(g.name)}»`,
+                          ],
+                          { method: 'DELETE' }
+                        );
+                        showToast(tr('Group deleted', 'گروه حذف شد'));
+                      }}
+                      className="rounded-lg p-1.5 text-[var(--m3-text-muted)] hover:bg-[var(--m3-error-bg)] hover:text-[var(--m3-error)] disabled:opacity-30"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </Drawer>
     </div>
   );
 };

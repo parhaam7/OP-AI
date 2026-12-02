@@ -7,6 +7,8 @@ export type SourceType = 'local' | 'internet';
 export type ProtocolType = 'openai' | 'anthropic';
 export type PrivacyType = 'private' | 'shared';
 export type AccessRoleType = 'local' | 'internet' | 'mixed';
+export type CloudAuthMethod = 'api_key' | 'oauth';
+export type SsoProviderId = 'keycloak' | 'oidc' | 'saml' | 'okta' | 'entra' | 'authentik';
 
 export type PeriodPreset =
   | '1m'
@@ -69,10 +71,10 @@ export interface User {
   };
   attributes: Record<string, string>;
   notes: string;
-  mfa: boolean;
-  passkey: boolean;
   identity: boolean;
   oidcLinked?: boolean;
+  /** User's personal rule priority order in My Rules (v1.3) */
+  rulePriorityOrder?: string[];
   avatar?: string;
   activeModelId?: string;
   created: number;
@@ -84,15 +86,6 @@ export interface ModelPricing {
   output: number | null;
   cache: number | null;
   cacheWrite: number | null;
-}
-
-export interface LocalHardwareSpec {
-  presetId?: 'workstation-24' | 'dual-48' | 'enterprise-80' | 'cluster-320' | 'cpu-64' | 'custom';
-  gpuModel: string;
-  gpuCount: number;
-  vramGb: number;
-  cpuCores: number;
-  ramGb: number;
 }
 
 export interface LocalCapacityBenchmark {
@@ -121,14 +114,16 @@ export interface ModelSource {
   notes: string;
   proxy: string;
   credential: boolean;
+  /** Sub2api upstream cloud auth method: OAuth account or API Key (v1.3) */
+  authMethod?: CloudAuthMethod;
+  oauthAccountEmail?: string;
   chat?: boolean;
-  /** Local on-premise hardware & calibrated token capacity */
-  hardwareSpec?: LocalHardwareSpec;
+  /** Calibrated local token capacity */
   capacityBenchmark?: LocalCapacityBenchmark;
 }
 
 export interface RoleAssignmentRule {
-  field: 'groupId' | 'role' | 'mfa' | 'online' | 'attribute';
+  field: 'groupId' | 'role' | 'online' | 'attribute';
   attributeId?: string;
   value: string;
 }
@@ -148,13 +143,36 @@ export interface TimeWindowSlot {
   end: string;
 }
 
+/** Per-day / multi-condition schedule clause (v1.3) */
+export interface ScheduleCondition {
+  id: string;
+  /** 0 = Sun, 1 = Mon, 2 = Tue, 3 = Wed, 4 = Thu, 5 = Fri, 6 = Sat */
+  daysOfWeek: number[];
+  /** When true, access is permitted all day (00:00-24:00) on the selected days */
+  allDay: boolean;
+  /** Active time windows when allDay is false */
+  timeSlots: TimeWindowSlot[];
+}
+
 export interface RoleSchedule {
+  /** When true, rule never expires by calendar date (v1.3) */
+  unlimited?: boolean;
   startDate: string;
   endDate: string;
   repeatEnabled: boolean;
-  /** 0 = Sun, 1 = Mon, 2 = Tue, 3 = Wed, 4 = Thu, 5 = Fri, 6 = Sat */
+  /** Legacy flat day list (kept for backwards compatibility) */
   daysOfWeek: number[];
+  /** Legacy flat time slots (kept for backwards compatibility) */
   timeSlots: TimeWindowSlot[];
+  /** Flexible per-day multi-condition rules (v1.3) — union across conditions */
+  conditions?: ScheduleCondition[];
+}
+
+/** Per-model budget allocation inside a rule (v1.3) */
+export interface ModelBudgetLimit {
+  dailyUsd?: number | null;
+  monthlyUsd?: number | null;
+  dailyTokens?: number | null;
 }
 
 export interface AccessRole {
@@ -165,6 +183,10 @@ export interface AccessRole {
   mode: 'all' | 'pick';
   models: string[];
   patterns: string[];
+  /** Admin rule priority order (1 = highest) (v1.3) */
+  priority?: number;
+  /** Per-model budget allocations keyed by unique model ID (v1.3) */
+  modelBudgets?: Record<string, ModelBudgetLimit>;
   /** Cloud limits (USD per member) */
   five: number | null;
   daily: number | null;
@@ -173,11 +195,13 @@ export interface AccessRole {
   /** Legacy / optional local request counts */
   localDailyRequests: number | null;
   localWeeklyRequests: number | null;
-  /** Hardware-calibrated local compute allowance (tokens/hr & tokens/day) */
+  /** Calibrated local compute allowance (tokens/hr & tokens/day) */
   localLimits?: LocalRoleLimits;
-  /** Local-model-only user precedence hierarchy (user IDs ordered highest -> lowest) */
+  /** Legacy flat priority order */
   localPriorityOrder?: string[];
-  /** Calendar date range + optional weekly repeat days and daily time slots */
+  /** Tiered member priority ranks supporting ties (e.g. Rank 1 = [parham, sara], Rank 2 = [nima]) — applies to Cloud, Local & Hybrid rules (v1.3) */
+  memberPriorityTiers?: Record<string, number>;
+  /** Calendar date range (or unlimited) + multi-condition day/hour schedule */
   schedule?: RoleSchedule;
   /** Rate limit (requests per minute per member across all keys) */
   rpm: number;
@@ -201,7 +225,10 @@ export interface RoleMembership {
 export interface ApiKey {
   id: string;
   user: string;
+  /** Primary bound rule ID (backwards compatible) */
   roleId: string;
+  /** Multi-rule model bindings: maps ruleId -> selected model IDs (v1.3) */
+  ruleModels?: Record<string, string[]>;
   name: string;
   mode: 'all' | 'pick';
   models: string[];
@@ -245,37 +272,10 @@ export interface AuditEvent {
   action: string;
   summary: LocalizedText;
   method: 'POST' | 'PATCH' | 'DELETE';
-  auth: 'password' | 'emailOAuth' | 'oidc' | 'passkey';
+  auth: 'password' | 'emailOAuth' | 'oidc' | 'keycloak' | 'saml';
   result: 'success' | 'denied' | 'error';
   duration: number;
   ip: string;
-}
-
-export type NotificationCategory = 'quota' | 'health' | 'schedule' | 'security' | 'system';
-export type NotificationSeverity = 'critical' | 'warning' | 'info' | 'success';
-export type NotificationAudience = 'admin' | 'user' | 'all';
-
-export interface NotificationItem {
-  id: string;
-  category: NotificationCategory;
-  severity: NotificationSeverity;
-  audience: NotificationAudience;
-  targetUserId?: string;
-  title: LocalizedText;
-  body: LocalizedText;
-  createdAt: number;
-  read: boolean;
-  actionLabel?: LocalizedText;
-  actionRoute?: RouteState;
-}
-
-export interface NotificationPreferences {
-  quota: boolean;
-  health: boolean;
-  schedule: boolean;
-  security: boolean;
-  system: boolean;
-  liveToasts: boolean;
 }
 
 export interface WorkspaceSettings {
@@ -294,10 +294,11 @@ export interface WorkspaceSettings {
   emailDomain?: string;
   emailClient?: string;
   oidc: boolean;
+  ssoProvider?: SsoProviderId;
+  keycloakRealm?: string;
   issuer?: string;
   oidcClient?: string;
-  mfa: boolean;
-  passkeys: boolean;
+  samlMetadataUrl?: string;
   session: number;
   defaultConcurrency: number;
   defaultRpm: number;
@@ -310,11 +311,8 @@ export interface WorkspaceSettings {
   smtpHost: string;
   smtpPort: number;
   sender: string;
-  /** Architectural slots hidden in MVP per DESIGN-BRIEF §9 */
   enableLocalModelsSlot: boolean;
   enableIsolatedAgentsSlot: boolean;
-  /** Notification channel preferences (v1.2) */
-  notificationPrefs?: NotificationPreferences;
 }
 
 export interface AppDatabase {
@@ -327,7 +325,6 @@ export interface AppDatabase {
   keys: ApiKey[];
   usage: UsageRecord[];
   audit: AuditEvent[];
-  notifications: NotificationItem[];
   attributes: UserAttributeDef[];
   settings: WorkspaceSettings;
 }
@@ -343,7 +340,8 @@ export type RouteName =
   | 'user-detail'
   | 'usage'
   | 'keys'
-  | 'notifications'
+  | 'my-rules'
+  | 'my-models'
   | 'audit'
   | 'settings'
   | 'profile';

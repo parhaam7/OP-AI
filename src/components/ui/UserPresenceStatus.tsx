@@ -20,8 +20,8 @@ export interface UserPresenceStatusProps {
   online: boolean;
   active?: boolean;
   lastActivity: number | null | undefined;
-  /** 'stacked' fits table cells (badge + timestamp underneath); 'inline' fits headers & strips */
-  variant?: 'stacked' | 'inline';
+  /** 'stacked' fits compact cells; 'inline' fits headers; 'badge' renders only the Online/Offline indicator */
+  variant?: 'stacked' | 'inline' | 'badge';
   /** Optionally display exact localized clock timestamp below/beside the relative time */
   showExact?: boolean;
 }
@@ -65,6 +65,10 @@ export const UserPresenceStatus: React.FC<UserPresenceStatusProps> = ({
     </span>
   );
 
+  if (variant === 'badge') {
+    return <div className="inline-flex items-center">{badge}</div>;
+  }
+
   if (variant === 'inline') {
     return (
       <div className="inline-flex flex-wrap items-center gap-2" title={exactStr}>
@@ -97,5 +101,29 @@ export const UserPresenceStatus: React.FC<UserPresenceStatusProps> = ({
         </div>
       )}
     </div>
+  );
+};
+
+export const UserLastActivity: React.FC<{
+  lastActivity: number | null | undefined;
+  online?: boolean;
+  active?: boolean;
+}> = ({ lastActivity, online = false, active = true }) => {
+  const { db, lang, latinDigits } = useApp();
+  const now = useLiveNow(5000);
+  const isOnline = Boolean(active && online);
+  const relativeStr = formatRelativeTime(lastActivity, lang, latinDigits, now);
+  const exactStr = formatExactTimestamp(lastActivity, lang, latinDigits, db.settings.timezone);
+
+  return (
+    <span
+      title={exactStr}
+      className={`inline-flex items-center gap-1.5 font-mono text-[11.5px] tabular-nums whitespace-nowrap ${
+        isOnline ? 'font-medium text-[var(--m3-text)]' : 'text-[var(--m3-text-muted)]'
+      }`}
+    >
+      <Clock className="h-3 w-3 shrink-0 opacity-70" />
+      <span>{relativeStr}</span>
+    </span>
   );
 };

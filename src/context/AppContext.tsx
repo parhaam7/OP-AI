@@ -1,47 +1,25 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { createSeedDatabase, DEMO_PASSWORD } from '../domain/seed.ts';
-import {
-  createNotificationItem,
-  getEffectiveNotificationPrefs,
-  getUnreadNotificationCount,
-  isNotificationCategoryEnabled,
-  isValidDatabaseBackup,
-} from '../domain/logic.ts';
+import { isValidDatabaseBackup } from '../domain/logic.ts';
 import { pickText, t } from '../domain/i18n.ts';
 import type {
   AppDatabase,
   AuditEvent,
   Lang,
   LocalizedText,
-  NotificationAudience,
-  NotificationCategory,
-  NotificationPreferences,
-  NotificationSeverity,
   RouteName,
   RouteState,
   Theme,
   User,
 } from '../domain/types.ts';
 
-const STORAGE_PREFIX = 'onprem.m3.v4.';
+const STORAGE_PREFIX = 'onprem.m3.v5.';
 
 export interface ToastItem {
   id: string;
   message: string;
   problem?: boolean;
   undo?: () => void;
-}
-
-export interface PushNotificationInput {
-  category: NotificationCategory;
-  severity: NotificationSeverity;
-  audience?: NotificationAudience;
-  targetUserId?: string;
-  title: LocalizedText;
-  body: LocalizedText;
-  actionLabel?: LocalizedText;
-  actionRoute?: RouteState;
-  forceToast?: boolean;
 }
 
 interface AppContextValue {
@@ -71,14 +49,6 @@ interface AppContextValue {
   toasts: ToastItem[];
   showToast: (message: string, opts?: { problem?: boolean; undo?: () => void }) => void;
   dismissToast: (id: string) => void;
-  unreadNotificationCount: number;
-  notificationPrefs: NotificationPreferences;
-  pushNotification: (input: PushNotificationInput) => void;
-  markNotificationRead: (id: string, read?: boolean) => void;
-  markAllNotificationsRead: () => void;
-  dismissNotification: (id: string) => void;
-  clearReadNotifications: () => void;
-  updateNotificationPrefs: (patch: Partial<NotificationPreferences>) => void;
   addAudit: (
     action: string,
     summary: LocalizedText,
@@ -90,8 +60,9 @@ interface AppContextValue {
       emailOverride?: string;
     }
   ) => void;
-  copyToClipboard: (text: string) => void;
+  copyToClipboard: (text: string, successMessage?: string) => void;
   downloadFile: (filename: string, content: string, mimeType: string) => void;
+  downloadStandaloneHtml: () => Promise<void>;
   tr: (en: string, fa: string) => string;
   loc: (value: LocalizedText | undefined | null) => string;
 }
@@ -114,24 +85,6 @@ function writeStorage(key: string, value: string) {
   }
 }
 
-function migrateRoleCopy(text: string): string {
-  return text
-    .replace(/\bRoles\b/g, 'Rules')
-    .replace(/\bRole\b/g, 'Rule')
-    .replace(/\broles\b/g, 'rules')
-    .replace(/\brole\b/g, 'rule')
-    .replace(/نقش‌های/g, 'قوانین')
-    .replace(/نقش‌ها/g, 'قوانین')
-    .replace(/نقش/g, 'قانون');
-}
-
-function migrateLocalizedRoleCopy(val: LocalizedText): LocalizedText {
-  if (Array.isArray(val)) {
-    return [migrateRoleCopy(val[0]), migrateRoleCopy(val[1])];
-  }
-  return migrateRoleCopy(val);
-}
-
 function loadInitialDb(): AppDatabase {
   const raw = readStorage('db');
   if (raw) {
@@ -141,28 +94,9 @@ function loadInitialDb(): AppDatabase {
         const seedFallback = createSeedDatabase();
         return {
           ...parsed,
-          roles: parsed.roles.map((r) => ({
-            ...r,
-            notes: r.notes ? migrateRoleCopy(r.notes) : r.notes,
-          })),
-          audit: parsed.audit.map((evt) => ({
-            ...evt,
-            action: evt.action.startsWith('role.') ? `rule.${evt.action.slice(5)}` : evt.action,
-            summary: migrateLocalizedRoleCopy(evt.summary),
-          })),
-          notifications: (Array.isArray(parsed.notifications)
-            ? parsed.notifications
-            : seedFallback.notifications
-          ).map((n) => ({
-            ...n,
-            title: migrateLocalizedRoleCopy(n.title),
-            body: migrateLocalizedRoleCopy(n.body),
-            actionLabel: n.actionLabel ? migrateLocalizedRoleCopy(n.actionLabel) : n.actionLabel,
-          })),
           settings: {
             ...seedFallback.settings,
             ...parsed.settings,
-            notificationPrefs: getEffectiveNotificationPrefs(parsed.settings?.notificationPrefs),
           },
         };
       }
@@ -171,22 +105,6 @@ function loadInitialDb(): AppDatabase {
     }
   }
   return createSeedDatabase();
-}
-
-function deriveNotificationCategoryFromAudit(action: string): NotificationCategory | null {
-  if (
-    action.startsWith('rule.priority') ||
-    action.startsWith('role.priority') ||
-    action.startsWith('key.') ||
-    action === 'session.login'
-  ) {
-    return 'security';
-  }
-  if (action.startsWith('source.')) return 'health';
-  if (action.startsWith('rule.') || action.startsWith('role.')) return 'schedule';
-  if (action.startsWith('user.balance') || action.startsWith('user.quota')) return 'quota';
-  if (action.startsWith('settings.')) return 'system';
-  return null;
 }
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -200,7 +118,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [latinDigits, setLatinDigitsState] = useState<boolean>(
     () => readStorage('latinDigits') === '1'
   );
-  // Default signed-in as Admin for immediate frictionless exploration; user can Sign Out to test Auth flow anytime
   const [currentUserId, setCurrentUserId] = useState<string | null>(() => {
     const saved = readStorage('userId');
     if (saved === '__logged_out__') return null;
@@ -236,16 +153,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const isAdmin = currentUser?.role === 'admin';
   const isManagerOrAdmin = currentUser?.role === 'admin' || currentUser?.role === 'manager';
 
-  const notificationPrefs = useMemo(
-    () => getEffectiveNotificationPrefs(db.settings.notificationPrefs),
-    [db.settings.notificationPrefs]
-  );
-
-  const unreadNotificationCount = useMemo(
-    () => getUnreadNotificationCount(db.notifications, currentUser),
-    [db.notifications, currentUser]
-  );
-
   const setLang = useCallback((next: Lang) => setLangState(next), []);
   const toggleLang = useCallback(() => setLangState((prev) => (prev === 'en' ? 'fa' : 'en')), []);
   const setTheme = useCallback((next: Theme) => setThemeState(next), []);
@@ -274,77 +181,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setDb((prev) => updater(prev));
   }, []);
 
-  const pushNotification = useCallback(
-    (input: PushNotificationInput) => {
-      setDb((prev) => {
-        const prefs = getEffectiveNotificationPrefs(prev.settings.notificationPrefs);
-        if (!isNotificationCategoryEnabled(input.category, prefs)) return prev;
-        const item = createNotificationItem({
-          category: input.category,
-          severity: input.severity,
-          audience: input.audience ?? 'admin',
-          targetUserId: input.targetUserId,
-          title: input.title,
-          body: input.body,
-          actionLabel: input.actionLabel,
-          actionRoute: input.actionRoute,
-        });
-        return {
-          ...prev,
-          notifications: [item, ...(prev.notifications || [])].slice(0, 80),
-        };
-      });
-      if (input.forceToast || notificationPrefs.liveToasts) {
-        const msg = pickText(input.title, lang);
-        if (input.forceToast) {
-          showToast(msg, { problem: input.severity === 'critical' });
-        }
-      }
-    },
-    [lang, notificationPrefs.liveToasts, showToast]
-  );
-
-  const markNotificationRead = useCallback((id: string, read = true) => {
-    setDb((prev) => ({
-      ...prev,
-      notifications: (prev.notifications || []).map((n) => (n.id === id ? { ...n, read } : n)),
-    }));
-  }, []);
-
-  const markAllNotificationsRead = useCallback(() => {
-    setDb((prev) => ({
-      ...prev,
-      notifications: (prev.notifications || []).map((n) => ({ ...n, read: true })),
-    }));
-  }, []);
-
-  const dismissNotification = useCallback((id: string) => {
-    setDb((prev) => ({
-      ...prev,
-      notifications: (prev.notifications || []).filter((n) => n.id !== id),
-    }));
-  }, []);
-
-  const clearReadNotifications = useCallback(() => {
-    setDb((prev) => ({
-      ...prev,
-      notifications: (prev.notifications || []).filter((n) => !n.read),
-    }));
-  }, []);
-
-  const updateNotificationPrefs = useCallback((patch: Partial<NotificationPreferences>) => {
-    setDb((prev) => ({
-      ...prev,
-      settings: {
-        ...prev.settings,
-        notificationPrefs: {
-          ...getEffectiveNotificationPrefs(prev.settings.notificationPrefs),
-          ...patch,
-        },
-      },
-    }));
-  }, []);
-
   const addAudit = useCallback(
     (
       action: string,
@@ -369,47 +205,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           action,
           summary,
           method: opts?.method || 'PATCH',
-          auth: opts?.auth || 'password',
+          auth: opts?.auth || 'oidc',
           result: opts?.result || 'success',
           duration: 12 + Math.floor(Math.random() * 28),
           ip: '192.0.2.12',
         };
-
-        // Also emit a structured real-time notification when relevant & enabled
-        let nextNotifications = prev.notifications || [];
-        const cat = deriveNotificationCategoryFromAudit(action);
-        const prefs = getEffectiveNotificationPrefs(prev.settings.notificationPrefs);
-        if (cat && action !== 'session.login' && isNotificationCategoryEnabled(cat, prefs)) {
-          const notif = createNotificationItem({
-            category: cat,
-            severity: opts?.result === 'denied' || opts?.result === 'error' ? 'warning' : 'info',
-            audience: opts?.targetUserId ? 'all' : 'admin',
-            targetUserId: opts?.targetUserId,
-            title: summary,
-            body: [
-              `Triggered by ${actor ? pickText(actor.name, 'en') : event.email} · ${action}`,
-              `انجام‌شده توسط ${actor ? pickText(actor.name, 'fa') : event.email} · ${action}`,
-            ],
-            actionLabel: action.startsWith('rule.') || action.startsWith('role.')
-              ? ['View rules', 'مشاهده قوانین']
-              : action.startsWith('source.')
-              ? ['View models', 'مشاهده مدل‌ها']
-              : action.startsWith('key.')
-              ? ['View keys', 'مشاهده کلیدها']
-              : undefined,
-            actionRoute: action.startsWith('rule.') || action.startsWith('role.')
-              ? { page: 'roles' }
-              : action.startsWith('source.')
-              ? { page: 'models' }
-              : action.startsWith('key.')
-              ? { page: 'keys' }
-              : undefined,
-            now,
-          });
-          nextNotifications = [notif, ...nextNotifications].slice(0, 80);
-        }
-
-        return { ...prev, audit: [event, ...prev.audit], notifications: nextNotifications };
+        return { ...prev, audit: [event, ...prev.audit] };
       });
     },
     [currentUserId]
@@ -455,7 +256,30 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             email: account.email,
             targetUserId: account.id,
             action: 'session.login',
-            summary: [`Signed in via ${method}`, `ورود موفق با ${method}`],
+            summary: [
+              `Signed in via ${
+                method === 'keycloak'
+                  ? 'Keycloak SSO'
+                  : method === 'saml'
+                  ? 'SAML 2.0 SSO'
+                  : method === 'oidc'
+                  ? 'OpenID Connect SSO'
+                  : method === 'emailOAuth'
+                  ? 'Organization Email SSO'
+                  : 'Password'
+              }`,
+              `ورود موفق با ${
+                method === 'keycloak'
+                  ? 'Keycloak SSO'
+                  : method === 'saml'
+                  ? 'SAML 2.0 SSO'
+                  : method === 'oidc'
+                  ? 'OpenID Connect SSO'
+                  : method === 'emailOAuth'
+                  ? 'ایمیل سازمانی SSO'
+                  : 'رمز عبور'
+              }`,
+            ],
             method: 'POST',
             auth: method,
             result: 'success',
@@ -510,17 +334,39 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [lang, showToast]);
 
   const copyToClipboard = useCallback(
-    (text: string) => {
+    (text: string, successMessage?: string) => {
       const onSuccess = () =>
-        showToast(t(lang, 'Copied to clipboard', 'در کلیپ‌بورد کپی شد'));
-      if (navigator.clipboard?.writeText) {
-        navigator.clipboard.writeText(text).then(onSuccess, () => {
+        showToast(successMessage || t(lang, 'Copied to clipboard', 'در کلیپ‌بورد کپی شد'));
+      const fallbackCopy = () => {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.setAttribute('readonly', '');
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          ta.style.pointerEvents = 'none';
+          document.body.appendChild(ta);
+          ta.focus();
+          ta.select();
+          const ok = document.execCommand('copy');
+          ta.remove();
+          if (ok) {
+            onSuccess();
+          } else {
+            showToast(t(lang, 'Copy failed — select manually', 'کپی خودکار ناموفق بود'), {
+              problem: true,
+            });
+          }
+        } catch {
           showToast(t(lang, 'Copy failed — select manually', 'کپی خودکار ناموفق بود'), {
             problem: true,
           });
-        });
+        }
+      };
+      if (navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(text).then(onSuccess, fallbackCopy);
       } else {
-        onSuccess();
+        fallbackCopy();
       }
     },
     [lang, showToast]
@@ -536,6 +382,33 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 15_000);
   }, []);
+
+  const downloadStandaloneHtml = useCallback(async () => {
+    const filename = 'on-premise-ai-v1.3.html';
+    try {
+      if (document.documentElement.dataset.standalone === '1') {
+        const clone = document.documentElement.cloneNode(true) as HTMLElement;
+        const rootEl = clone.querySelector('#root');
+        if (rootEl) rootEl.innerHTML = '';
+        downloadFile(filename, `<!doctype html>\n${clone.outerHTML}`, 'text/html;charset=utf-8');
+        showToast(t(lang, 'Standalone HTML downloaded', 'فایل HTML مستقل دانلود شد'));
+        return;
+      }
+      const baseUrl = (import.meta.env.BASE_URL || './').replace(/\/?$/, '/');
+      const res = await fetch(`${baseUrl}${filename}`);
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      const htmlContent = await res.text();
+      downloadFile(filename, htmlContent, 'text/html;charset=utf-8');
+      showToast(t(lang, 'Standalone HTML downloaded', 'فایل HTML مستقل دانلود شد'));
+    } catch {
+      showToast(
+        t(lang, 'Could not download standalone HTML', 'دانلود فایل HTML با خطا مواجه شد'),
+        { problem: true }
+      );
+    }
+  }, [downloadFile, lang, showToast]);
 
   const tr = useCallback((en: string, fa: string) => t(lang, en, fa), [lang]);
   const loc = useCallback((val: LocalizedText | undefined | null) => pickText(val, lang), [lang]);
@@ -566,17 +439,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       toasts,
       showToast,
       dismissToast,
-      unreadNotificationCount,
-      notificationPrefs,
-      pushNotification,
-      markNotificationRead,
-      markAllNotificationsRead,
-      dismissNotification,
-      clearReadNotifications,
-      updateNotificationPrefs,
       addAudit,
       copyToClipboard,
       downloadFile,
+      downloadStandaloneHtml,
       tr,
       loc,
     }),
@@ -603,17 +469,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       toasts,
       showToast,
       dismissToast,
-      unreadNotificationCount,
-      notificationPrefs,
-      pushNotification,
-      markNotificationRead,
-      markAllNotificationsRead,
-      dismissNotification,
-      clearReadNotifications,
-      updateNotificationPrefs,
       addAudit,
       copyToClipboard,
       downloadFile,
+      downloadStandaloneHtml,
       tr,
       loc,
     ]

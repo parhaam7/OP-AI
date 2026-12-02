@@ -4,20 +4,22 @@ import { useApp } from '../context/AppContext.tsx';
 import {
   computeDistribution,
   computeLocalCapacityLoad,
+  computeRuleBudgetSummary,
   computeTotals,
   dateAt,
   estimateTypicalTurns,
-  formatRoleScheduleSummary,
   getMemberCloudSpend,
   getMemberLocalRequests,
   getMemberLocalTokens,
   getRoleModels,
   getRoleSources,
   getRoleStats,
+  getUserRankInRole,
   LOCAL_LIMIT_TIERS,
-  reconcileLocalPriorityOrder,
+  reconcileMemberPriorityTiers,
   roleHasCloudModels,
   roleHasLocalModels,
+  sortRolesByPriority,
 } from '../domain/logic.ts';
 import { DAY } from '../domain/seed.ts';
 import { formatCompact, formatDate, formatNum, formatUsd } from '../domain/i18n.ts';
@@ -33,9 +35,95 @@ import {
 import { DistributionChart } from '../components/ui/Charts.tsx';
 import { UserPresenceStatus } from '../components/ui/UserPresenceStatus.tsx';
 import { RoleScheduleBadge } from '../components/ui/RoleScheduleBadge.tsx';
-import { LocalPriorityList } from '../components/ui/LocalPriorityList.tsx';
+import { MemberPriorityEditor } from '../components/ui/MemberPriorityEditor.tsx';
+import { TablePagination, usePagination } from '../components/ui/Pagination.tsx';
+import type { ModelSource } from '../domain/types.ts';
 
 type RoleTab = 'summary' | 'members' | 'models' | 'limits' | 'usage' | 'history';
+
+const SourceModelsTable: React.FC<{
+  src: ModelSource;
+  allowedModels: string[];
+}> = ({ src, allowedModels }) => {
+  const { lang, latinDigits, tr } = useApp();
+  const filteredModels = useMemo(
+    () => src.models.filter((m) => allowedModels.includes(m.id)),
+    [src.models, allowedModels]
+  );
+  const pagination = usePagination(filteredModels);
+
+  return (
+    <>
+      {src.type === 'local' ? (
+        <table className="w-full text-start text-xs">
+          <thead>
+            <tr className="border-b border-[var(--m3-outline-subtle)] text-[11px] text-[var(--m3-text-muted)]">
+              <th className="py-2 text-start">{tr('Model ID', 'شناسه مدل')}</th>
+              <th className="py-2 text-end">{tr('Server Pool', 'ظرفیت سرور')}</th>
+              <th className="py-2 text-end">{tr('Governance', 'سیاست سهمیه')}</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-[var(--m3-outline-subtle)]">
+            {pagination.items.map((m) => (
+              <tr key={m.id}>
+                <td className="py-2 font-mono ltr-isolate">{m.id}</td>
+                <td className="py-2 text-end font-mono tabular-nums text-[var(--m3-success)]">
+                  {src.capacityBenchmark
+                    ? `${formatCompact(
+                        src.capacityBenchmark.hourlyTokenPool,
+                        lang,
+                        latinDigits
+                      )}${tr('/hr', '/ساعت')}`
+                    : tr('Calibrate in Models', 'نیاز به سنجش ظرفیت')}
+                </td>
+                <td className="py-2 text-end text-[11px] text-[var(--m3-text-secondary)]">
+                  {tr('On-premise · Token quota', 'محلی · سهمیه توکن')}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <table className="w-full text-start text-xs">
+          <thead>
+            <tr className="border-b border-[var(--m3-outline-subtle)] text-[11px] text-[var(--m3-text-muted)]">
+              <th className="py-2 text-start">{tr('Model ID', 'شناسه مدل')}</th>
+              <th className="py-2 text-end">{tr('Input / 1M', 'ورودی / ۱M')}</th>
+              <th className="py-2 text-end">{tr('Output / 1M', 'خروجی / ۱M')}</th>
+              <th className="py-2 text-end">{tr('Cache / 1M', 'کش / ۱M')}</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-[var(--m3-outline-subtle)]">
+            {pagination.items.map((m) => (
+              <tr key={m.id}>
+                <td className="py-2 font-mono ltr-isolate">{m.id}</td>
+                <td className="py-2 text-end font-mono ltr-isolate">
+                  {formatUsd(m.input ?? 0, lang, latinDigits)}
+                </td>
+                <td className="py-2 text-end font-mono ltr-isolate">
+                  {formatUsd(m.output ?? 0, lang, latinDigits)}
+                </td>
+                <td className="py-2 text-end font-mono ltr-isolate">
+                  {formatUsd(m.cache ?? 0, lang, latinDigits)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <TablePagination
+        className="-mx-5 -mb-5 mt-3 rounded-b-2xl"
+        page={pagination.page}
+        totalPages={pagination.totalPages}
+        totalItems={pagination.totalItems}
+        startIndex={pagination.startIndex}
+        endIndex={pagination.endIndex}
+        pageSize={pagination.pageSize}
+        onPageChange={pagination.setPage}
+      />
+    </>
+  );
+};
 
 export const RoleDetailPage: React.FC<{ roleId: string }> = ({ roleId }) => {
   const { db, updateDb, navigate, addAudit, showToast, lang, latinDigits, tr, loc } = useApp();
@@ -58,6 +146,26 @@ export const RoleDetailPage: React.FC<{ roleId: string }> = ({ roleId }) => {
     [db, roleUsage30d, lang]
   );
 
+  const members = useMemo(
+    () => (role ? db.memberships.filter((m) => m.roleId === role.id) : []),
+    [db.memberships, role]
+  );
+  const membersPagination = usePagination(members);
+
+  const historyEvents = useMemo(() => {
+    if (!role) return [];
+    const rn = Array.isArray(role.name) ? role.name[0] : role.name;
+    return db.audit.filter((e) => {
+      const en = Array.isArray(e.summary) ? e.summary[0] : e.summary;
+      return (
+        en.toLowerCase().includes(rn.toLowerCase()) ||
+        e.action.startsWith('rule.') ||
+        e.action.startsWith('role.')
+      );
+    });
+  }, [db.audit, role]);
+  const historyPagination = usePagination(historyEvents);
+
   if (!role) {
     return (
       <EmptyState
@@ -75,31 +183,29 @@ export const RoleDetailPage: React.FC<{ roleId: string }> = ({ roleId }) => {
     );
   }
 
+  const orderedRoles = sortRolesByPriority(db.roles);
+  const rulePriorityRank = orderedRoles.findIndex((r) => r.id === role.id) + 1;
+
   const stats = getRoleStats(db, role, now);
   const models = getRoleModels(db, role);
   const sources = getRoleSources(db, role);
   const hasCloud = roleHasCloudModels(db, role);
   const hasLocal = roleHasLocalModels(db, role);
-  const members = db.memberships.filter((m) => m.roleId === role.id);
+  const budgetRollup = computeRuleBudgetSummary(role.modelBudgets, models);
+
   const nonMembers = db.users.filter(
     (u) => u.active && u.role !== 'admin' && !members.some((m) => m.user === u.id)
   );
-  const historyEvents = db.audit.filter((e) => {
-    const en = Array.isArray(e.summary) ? e.summary[0] : e.summary;
-    const rn = Array.isArray(role.name) ? role.name[0] : role.name;
-    return en.toLowerCase().includes(rn.toLowerCase()) || e.action.startsWith('rule.') || e.action.startsWith('role.');
-  });
 
   const memberUsers = members
     .map((m) => db.users.find((u) => u.id === m.user))
     .filter((u): u is NonNullable<typeof u> => Boolean(u));
 
-  const priorityOrder = hasLocal
-    ? reconcileLocalPriorityOrder(
-        memberUsers.map((u) => u.id),
-        role.localPriorityOrder
-      )
-    : [];
+  const priorityTiers = reconcileMemberPriorityTiers(
+    memberUsers.map((u) => u.id),
+    role.memberPriorityTiers,
+    role.localPriorityOrder
+  );
 
   const capacityLoad = hasLocal
     ? computeLocalCapacityLoad(
@@ -110,24 +216,31 @@ export const RoleDetailPage: React.FC<{ roleId: string }> = ({ roleId }) => {
       )
     : null;
 
-  const handleUpdatePriorityOrder = (nextOrder: string[]) => {
+  const handleUpdatePriorityTiers = (nextTiers: Record<string, number>) => {
+    const flatOrder = memberUsers
+      .map((u) => u.id)
+      .sort((a, b) => (nextTiers[a] ?? 99) - (nextTiers[b] ?? 99));
     updateDb((prev) => ({
       ...prev,
       roles: prev.roles.map((r) =>
-        r.id === role.id ? { ...r, localPriorityOrder: nextOrder } : r
+        r.id === role.id
+          ? { ...r, memberPriorityTiers: nextTiers, localPriorityOrder: flatOrder }
+          : r
       ),
     }));
     addAudit('rule.priority', [
-      `Updated local model priority order for "${loc(role.name)}"`,
-      `به‌روزرسانی ترتیب اولویت مدل‌های محلی برای قانون «${loc(role.name)}»`,
+      `Updated member priority tiers for "${loc(role.name)}"`,
+      `به‌روزرسانی رتبه‌بندی اولویت اعضا برای قانون «${loc(role.name)}»`,
     ]);
-    showToast(tr('Local priority order updated', 'ترتیب اولویت مدل‌های محلی ذخیره شد'));
+    showToast(tr('Member priority tiers saved', 'رتبه‌بندی اولویت اعضا ذخیره شد'));
   };
 
   const handleAddMember = () => {
     if (!pickUserId) return;
     const u = db.users.find((x) => x.id === pickUserId);
-    const expiryTs = role.schedule?.endDate
+    const expiryTs = role.schedule?.unlimited
+      ? now + 3650 * DAY
+      : role.schedule?.endDate
       ? dateAt(role.schedule.endDate, true)
       : now + (role.validity || 30) * DAY;
     updateDb((prev) => ({
@@ -144,24 +257,27 @@ export const RoleDetailPage: React.FC<{ roleId: string }> = ({ roleId }) => {
           via: 'direct',
         },
       ],
-      roles: hasLocal
-        ? prev.roles.map((r) =>
-            r.id === role.id
-              ? {
-                  ...r,
-                  localPriorityOrder: reconcileLocalPriorityOrder(
-                    [...memberUsers.map((x) => x.id), pickUserId],
-                    r.localPriorityOrder
-                  ),
-                }
-              : r
-          )
-        : prev.roles,
+      roles: prev.roles.map((r) =>
+        r.id === role.id
+          ? {
+              ...r,
+              memberPriorityTiers: reconcileMemberPriorityTiers(
+                [...memberUsers.map((x) => x.id), pickUserId],
+                r.memberPriorityTiers,
+                r.localPriorityOrder
+              ),
+            }
+          : r
+      ),
     }));
-    addAudit('rule.assign', [
-      `Added ${u?.email || pickUserId} to rule "${loc(role.name)}"`,
-      `افزودن ${u?.email || pickUserId} به قانون «${loc(role.name)}»`,
-    ], { targetUserId: pickUserId });
+    addAudit(
+      'rule.assign',
+      [
+        `Added ${u?.email || pickUserId} to rule "${loc(role.name)}"`,
+        `افزودن ${u?.email || pickUserId} به قانون «${loc(role.name)}»`,
+      ],
+      { targetUserId: pickUserId }
+    );
     showToast(tr('Member added to rule', 'کاربر به قانون اضافه شد'));
     setAddMemberOpen(false);
     setPickUserId('');
@@ -174,9 +290,18 @@ export const RoleDetailPage: React.FC<{ roleId: string }> = ({ roleId }) => {
         backLabel={tr('Back to Rules', 'بازگشت به قوانین')}
         onBack={() => navigate('roles')}
         title={loc(role.name)}
-        subtitle={role.notes || tr('Rule access definition and active memberships', 'تنظیمات دسترسی قانون و اعضای فعال')}
+        subtitle={
+          role.notes ||
+          tr(
+            `Rule Priority #${rulePriorityRank} · Access definition and active memberships`,
+            `اولویت قانون #${formatNum(rulePriorityRank, lang, latinDigits)} · تنظیمات دسترسی و اعضای فعال`
+          )
+        }
         actions={
           <div className="flex items-center gap-2.5">
+            <span className="rounded-xl border border-[var(--m3-outline-subtle)] bg-[var(--m3-surface-low)] px-3 py-1.5 font-mono text-xs font-semibold tabular-nums text-[var(--m3-primary)]">
+              {tr('Priority', 'اولویت')} #{formatNum(rulePriorityRank, lang, latinDigits)}
+            </span>
             <div className="flex items-center gap-2 rounded-xl border border-[var(--m3-outline-subtle)] bg-[var(--m3-surface)] px-3 py-1.5 text-xs">
               <span>{role.active ? tr('Active', 'فعال') : tr('Paused', 'متوقف')}</span>
               <Switch
@@ -187,7 +312,9 @@ export const RoleDetailPage: React.FC<{ roleId: string }> = ({ roleId }) => {
                     ...prev,
                     roles: prev.roles.map((r) => (r.id === role.id ? { ...r, active: next } : r)),
                   }));
-                  showToast(next ? tr('Rule enabled', 'قانون فعال شد') : tr('Rule paused', 'قانون متوقف شد'));
+                  showToast(
+                    next ? tr('Rule enabled', 'قانون فعال شد') : tr('Rule paused', 'قانون متوقف شد')
+                  );
                 }}
               />
             </div>
@@ -206,36 +333,49 @@ export const RoleDetailPage: React.FC<{ roleId: string }> = ({ roleId }) => {
       {/* Quick KPI Strip */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-2xl border border-[var(--m3-outline-subtle)] bg-[var(--m3-surface)] p-4">
-          <div className="text-xs text-[var(--m3-text-secondary)]">{tr('Assigned Groups', 'گروه‌های متصل')}</div>
-          <div className="mt-1 font-mono text-xl font-bold">{formatNum(stats.assignedGroupsCount, lang, latinDigits)}</div>
+          <div className="text-xs text-[var(--m3-text-secondary)]">
+            {tr('Assigned Groups', 'گروه‌های متصل')}
+          </div>
+          <div className="mt-1 font-mono text-xl font-bold">
+            {formatNum(stats.assignedGroupsCount, lang, latinDigits)}
+          </div>
         </div>
         <div className="rounded-2xl border border-[var(--m3-outline-subtle)] bg-[var(--m3-surface)] p-4">
-          <div className="text-xs text-[var(--m3-text-secondary)]">{tr('Assigned Users', 'کاربران متصل')}</div>
-          <div className="mt-1 font-mono text-xl font-bold">{formatNum(stats.assignedUsersCount, lang, latinDigits)}</div>
+          <div className="text-xs text-[var(--m3-text-secondary)]">
+            {tr('Assigned Users', 'کاربران متصل')}
+          </div>
+          <div className="mt-1 font-mono text-xl font-bold">
+            {formatNum(stats.assignedUsersCount, lang, latinDigits)}
+          </div>
         </div>
         <div className="rounded-2xl border border-[var(--m3-outline-subtle)] bg-[var(--m3-surface)] p-4">
-          <div className="text-xs text-[var(--m3-text-secondary)]">{tr('Online Now', 'آنلاین در لحظه')}</div>
+          <div className="text-xs text-[var(--m3-text-secondary)]">
+            {tr('Online Now', 'آنلاین در لحظه')}
+          </div>
           <div className="mt-1 font-mono text-xl font-bold text-[var(--m3-success)]">
             {formatNum(stats.onlineUsersCount, lang, latinDigits)}
           </div>
         </div>
         <div className="rounded-2xl border border-[var(--m3-outline-subtle)] bg-[var(--m3-surface)] p-4">
           <div className="text-xs text-[var(--m3-text-secondary)]">
-            {hasCloud ? tr('30d Usage', 'مصرف ۳۰ روزه') : tr('30d Local Compute', 'پردازش محلی ۳۰ روزه')}
+            {tr('30d Usage ($ / Tokens)', 'مصرف ۳۰ روزه ($ / توکن)')}
           </div>
-          {hasCloud ? (
-            <div className="mt-1 font-mono text-xl font-bold ltr-isolate">
-              {formatUsd(totals30d.cost, lang, latinDigits)}
-            </div>
-          ) : (
-            <div className="mt-1 font-mono text-xl font-bold tabular-nums text-[var(--m3-success)]">
-              {formatCompact(totals30d.tokens, lang, latinDigits)}{' '}
-              <span className="text-xs font-medium">{tr('tokens', 'توکن')}</span>
-            </div>
-          )}
+          <div className="mt-1 flex flex-wrap items-baseline gap-2">
+            {hasCloud && (
+              <span className="font-mono text-xl font-bold ltr-isolate">
+                {formatUsd(totals30d.cost, lang, latinDigits)}
+              </span>
+            )}
+            <span
+              className={`font-mono font-bold tabular-nums ${
+                hasCloud ? 'text-xs text-[var(--m3-text-secondary)]' : 'text-xl text-[var(--m3-success)]'
+              }`}
+            >
+              {formatCompact(totals30d.tokens, lang, latinDigits)} {tr('tok', 'توکن')}
+            </span>
+          </div>
           <div className="text-[11px] text-[var(--m3-text-muted)]">
             {formatNum(totals30d.count, lang, latinDigits)} {tr('requests', 'درخواست')}
-            {!hasCloud ? ` · ${tr('No $ billing', 'بدون هزینه دلاری')}` : ''}
           </div>
         </div>
       </div>
@@ -245,9 +385,21 @@ export const RoleDetailPage: React.FC<{ roleId: string }> = ({ roleId }) => {
         onChange={setTab}
         options={[
           { id: 'summary', label: tr('Summary', 'خلاصه') },
-          { id: 'members', label: tr(`Members (${members.length})`, `اعضا (${formatNum(members.length, lang, latinDigits)})`) },
-          { id: 'models', label: tr(`Models (${models.length})`, `مدل‌ها (${formatNum(models.length, lang, latinDigits)})`) },
-          { id: 'limits', label: tr('Limits', 'محدودیت‌ها') },
+          {
+            id: 'members',
+            label: tr(
+              `Members (${members.length})`,
+              `اعضا (${formatNum(members.length, lang, latinDigits)})`
+            ),
+          },
+          {
+            id: 'models',
+            label: tr(
+              `Models (${models.length})`,
+              `مدل‌ها (${formatNum(models.length, lang, latinDigits)})`
+            ),
+          },
+          { id: 'limits', label: tr('Budgets & Schedule', 'بودجه و زمان‌بندی') },
           { id: 'usage', label: tr('Usage 30d', 'مصرف ۳۰ روزه') },
           { id: 'history', label: tr('History', 'تاریخچه') },
         ]}
@@ -255,17 +407,21 @@ export const RoleDetailPage: React.FC<{ roleId: string }> = ({ roleId }) => {
 
       {tab === 'summary' && (
         <div className="grid gap-5 lg:grid-cols-2">
-          <div className="rounded-2xl border border-[var(--m3-outline-subtle)] bg-[var(--m3-surface)] p-5 space-y-3">
+          <div className="space-y-3 rounded-2xl border border-[var(--m3-outline-subtle)] bg-[var(--m3-surface)] p-5">
             <h2 className="text-sm font-semibold">{tr('Included Models', 'مدل‌های شامل‌شده')}</h2>
             <ModelChips models={models} patterns={role.patterns} max={20} />
           </div>
-          <div className="rounded-2xl border border-[var(--m3-outline-subtle)] bg-[var(--m3-surface)] p-5 space-y-3 text-xs">
-            <h2 className="text-sm font-semibold">{tr('Active Schedule & Groups', 'زمان‌بندی و گروه‌های متصل')}</h2>
+          <div className="space-y-3 rounded-2xl border border-[var(--m3-outline-subtle)] bg-[var(--m3-surface)] p-5 text-xs">
+            <h2 className="text-sm font-semibold">
+              {tr('Active Schedule & Groups', 'زمان‌بندی و گروه‌های متصل')}
+            </h2>
             <div className="rounded-xl bg-[var(--m3-surface-low)] p-3">
-              <RoleScheduleBadge schedule={role.schedule} roleActive={role.active} />
+              <RoleScheduleBadge schedule={role.schedule} roleActive={role.active} variant="full" />
             </div>
             {stats.groupIds.length === 0 ? (
-              <p className="text-[var(--m3-text-muted)]">{tr('No groups assigned.', 'گروهی اختصاص نیافته است.')}</p>
+              <p className="text-[var(--m3-text-muted)]">
+                {tr('No groups assigned.', 'گروهی اختصاص نیافته است.')}
+              </p>
             ) : (
               <div className="flex flex-wrap gap-2">
                 {stats.groupIds.map((gid) => {
@@ -305,23 +461,23 @@ export const RoleDetailPage: React.FC<{ roleId: string }> = ({ roleId }) => {
               <thead>
                 <tr className="border-b border-[var(--m3-outline-subtle)] bg-[var(--m3-surface-low)] text-[11px] text-[var(--m3-text-secondary)]">
                   <th className="px-4 py-3 text-start">{tr('User', 'کاربر')}</th>
-                  {hasLocal && (
-                    <th className="px-3 py-3 text-start">{tr('Local Priority', 'اولویت محلی')}</th>
-                  )}
-                  <th className="px-3 py-3 text-start">{tr('Status & Activity', 'وضعیت و فعالیت')}</th>
+                  <th className="px-3 py-3 text-start">{tr('Priority Tier', 'رتبه اولویت')}</th>
+                  <th className="px-3 py-3 text-start">
+                    {tr('Status & Activity', 'وضعیت و فعالیت')}
+                  </th>
                   <th className="px-3 py-3 text-start">{tr('Today Usage', 'مصرف امروز')}</th>
                   <th className="px-3 py-3 text-start">{tr('Expires', 'انقضا')}</th>
                   <th className="px-4 py-3 text-end">{tr('Actions', 'اقدام')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--m3-outline-subtle)]">
-                {members.map((mem) => {
+                {membersPagination.items.map((mem) => {
                   const u = db.users.find((x) => x.id === mem.user);
                   if (!u) return null;
                   const spent = getMemberCloudSpend(db, u.id, role.id, DAY, now);
                   const localTokens = getMemberLocalTokens(db, u.id, role.id, DAY, now);
                   const localReqs = getMemberLocalRequests(db, u.id, role.id, DAY, now);
-                  const rank = hasLocal ? priorityOrder.indexOf(u.id) + 1 : 0;
+                  const rank = getUserRankInRole(role, u.id) || priorityTiers[u.id] || 1;
                   return (
                     <tr key={mem.id}>
                       <td className="px-4 py-3">
@@ -336,19 +492,17 @@ export const RoleDetailPage: React.FC<{ roleId: string }> = ({ roleId }) => {
                           {u.email}
                         </div>
                       </td>
-                      {hasLocal && (
-                        <td className="px-3 py-3">
-                          <span
-                            className={`inline-flex rounded-md px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums ${
-                              rank === 1
-                                ? 'bg-[var(--m3-primary-container)] text-[var(--m3-on-primary-container)]'
-                                : 'bg-[var(--m3-surface-low)] text-[var(--m3-text-secondary)]'
-                            }`}
-                          >
-                            #{formatNum(rank || members.length, lang, latinDigits)}
-                          </span>
-                        </td>
-                      )}
+                      <td className="px-3 py-3">
+                        <span
+                          className={`inline-flex rounded-md px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums ${
+                            rank === 1
+                              ? 'bg-[var(--m3-primary-container)] text-[var(--m3-on-primary-container)]'
+                              : 'bg-[var(--m3-surface-low)] text-[var(--m3-text-secondary)]'
+                          }`}
+                        >
+                          {tr('Rank', 'رتبه')} #{formatNum(rank, lang, latinDigits)}
+                        </span>
+                      </td>
                       <td className="px-3 py-3">
                         <UserPresenceStatus
                           online={u.online}
@@ -357,7 +511,7 @@ export const RoleDetailPage: React.FC<{ roleId: string }> = ({ roleId }) => {
                           variant="stacked"
                         />
                       </td>
-                      <td className="min-w-[190px] px-3 py-3 space-y-1.5">
+                      <td className="min-w-[190px] space-y-1.5 px-3 py-3">
                         {hasCloud && <UsageBar used={spent} cap={role.daily} unit="usd" compact />}
                         {hasLocal &&
                           (role.localLimits?.tokensPerDay ? (
@@ -376,8 +530,10 @@ export const RoleDetailPage: React.FC<{ roleId: string }> = ({ roleId }) => {
                             />
                           ))}
                       </td>
-                      <td className="px-3 py-3 whitespace-nowrap">
-                        {formatDate(mem.expires, lang, latinDigits, db.settings.timezone)}
+                      <td className="whitespace-nowrap px-3 py-3">
+                        {role.schedule?.unlimited
+                          ? tr('Unlimited', 'نامحدود')
+                          : formatDate(mem.expires, lang, latinDigits, db.settings.timezone)}
                       </td>
                       <td className="px-4 py-3 text-end">
                         <div className="inline-flex items-center gap-2">
@@ -387,7 +543,9 @@ export const RoleDetailPage: React.FC<{ roleId: string }> = ({ roleId }) => {
                               updateDb((prev) => ({
                                 ...prev,
                                 memberships: prev.memberships.map((m) =>
-                                  m.id === mem.id ? { ...m, expires: Math.max(now, m.expires) + 30 * DAY } : m
+                                  m.id === mem.id
+                                    ? { ...m, expires: Math.max(now, m.expires) + 30 * DAY }
+                                    : m
                                 ),
                               }));
                               showToast(tr('Renewed +30 days', '۳۰ روز تمدید شد'));
@@ -402,18 +560,18 @@ export const RoleDetailPage: React.FC<{ roleId: string }> = ({ roleId }) => {
                               updateDb((prev) => ({
                                 ...prev,
                                 memberships: prev.memberships.filter((m) => m.id !== mem.id),
-                                roles: hasLocal
-                                  ? prev.roles.map((r) =>
-                                      r.id === role.id
-                                        ? {
-                                            ...r,
-                                            localPriorityOrder: (r.localPriorityOrder || []).filter(
-                                              (id) => id !== mem.user
-                                            ),
-                                          }
-                                        : r
-                                    )
-                                  : prev.roles,
+                                roles: prev.roles.map((r) => {
+                                  if (r.id !== role.id) return r;
+                                  const nextTiers = { ...(r.memberPriorityTiers || {}) };
+                                  delete nextTiers[mem.user];
+                                  return {
+                                    ...r,
+                                    memberPriorityTiers: nextTiers,
+                                    localPriorityOrder: (r.localPriorityOrder || []).filter(
+                                      (id) => id !== mem.user
+                                    ),
+                                  };
+                                }),
                               }));
                               showToast(tr('Member removed', 'عضو حذف شد'));
                             }}
@@ -428,27 +586,35 @@ export const RoleDetailPage: React.FC<{ roleId: string }> = ({ roleId }) => {
                 })}
               </tbody>
             </table>
+            <TablePagination
+              page={membersPagination.page}
+              totalPages={membersPagination.totalPages}
+              totalItems={membersPagination.totalItems}
+              startIndex={membersPagination.startIndex}
+              endIndex={membersPagination.endIndex}
+              pageSize={membersPagination.pageSize}
+              onPageChange={membersPagination.setPage}
+            />
           </div>
 
-          {/* Local-Model-Only Priority Queue Reorderer (strictly hidden on Cloud-only roles) */}
-          {hasLocal && (
-            <LocalPriorityList
-              order={priorityOrder}
-              users={memberUsers}
-              sourceLabels={Object.fromEntries(
-                members.map((m) => [
-                  m.user,
-                  m.via === 'group'
-                    ? tr('Via Group', 'از طریق گروه')
-                    : m.via === 'rule'
-                    ? tr('Via Rule', 'از طریق شرط')
-                    : tr('Direct', 'مستقیم'),
-                ])
-              )}
-              onChange={handleUpdatePriorityOrder}
-              compact
-            />
-          )}
+          {/* Tiered Member Priority Editor (Applies to Cloud, Local AND Hybrid rules — Reqs #14 & #15) */}
+          <MemberPriorityEditor
+            roleType={role.type}
+            tiers={priorityTiers}
+            users={memberUsers}
+            sourceLabels={Object.fromEntries(
+              members.map((m) => [
+                m.user,
+                m.via === 'group'
+                  ? tr('Via Group', 'از طریق گروه')
+                  : m.via === 'rule'
+                  ? tr('Via Condition', 'از طریق شرط')
+                  : tr('Direct', 'مستقیم'),
+              ])
+            )}
+            onChange={handleUpdatePriorityTiers}
+            compact
+          />
         </div>
       )}
 
@@ -473,66 +639,14 @@ export const RoleDetailPage: React.FC<{ roleId: string }> = ({ roleId }) => {
                   </div>
                 </div>
                 <span className="text-xs text-[var(--m3-text-secondary)]">
-                  {src.type === 'local' ? tr('Local GPU', 'محلی GPU') : tr('Cloud API', 'ابری')}
+                  {src.type === 'local'
+                    ? tr('Local Model', 'مدل محلی')
+                    : `${tr('Cloud API', 'ابری')} · ${
+                        src.authMethod === 'oauth' ? 'OAuth' : 'API Key'
+                      }`}
                 </span>
               </div>
-              {src.type === 'local' ? (
-                <table className="w-full text-start text-xs">
-                  <thead>
-                    <tr className="border-b border-[var(--m3-outline-subtle)] text-[11px] text-[var(--m3-text-muted)]">
-                      <th className="py-2 text-start">{tr('Model ID', 'شناسه مدل')}</th>
-                      <th className="py-2 text-end">{tr('Server Pool', 'ظرفیت سرور')}</th>
-                      <th className="py-2 text-end">{tr('Governance', 'سیاست سهمیه')}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[var(--m3-outline-subtle)]">
-                    {src.models
-                      .filter((m) => models.includes(m.id))
-                      .map((m) => (
-                        <tr key={m.id}>
-                          <td className="py-2 font-mono ltr-isolate">{m.id}</td>
-                          <td className="py-2 text-end font-mono tabular-nums text-[var(--m3-success)]">
-                            {src.capacityBenchmark
-                              ? `${formatCompact(src.capacityBenchmark.hourlyTokenPool, lang, latinDigits)}${tr('/hr', '/ساعت')}`
-                              : tr('Calibrate in Models', 'نیاز به سنجش ظرفیت')}
-                          </td>
-                          <td className="py-2 text-end text-[11px] text-[var(--m3-text-secondary)]">
-                            {tr('On-premise GPU · Token quota', 'پردازش محلی · سهمیه توکن')}
-                          </td>
-                        </tr>
-                      ))}
-                  </tbody>
-                </table>
-              ) : (
-                <table className="w-full text-start text-xs">
-                  <thead>
-                    <tr className="border-b border-[var(--m3-outline-subtle)] text-[11px] text-[var(--m3-text-muted)]">
-                      <th className="py-2 text-start">{tr('Model ID', 'شناسه مدل')}</th>
-                      <th className="py-2 text-end">{tr('Input / 1M', 'ورودی / ۱M')}</th>
-                      <th className="py-2 text-end">{tr('Output / 1M', 'خروجی / ۱M')}</th>
-                      <th className="py-2 text-end">{tr('Cache / 1M', 'کش / ۱M')}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[var(--m3-outline-subtle)]">
-                    {src.models
-                      .filter((m) => models.includes(m.id))
-                      .map((m) => (
-                        <tr key={m.id}>
-                          <td className="py-2 font-mono ltr-isolate">{m.id}</td>
-                          <td className="py-2 text-end font-mono ltr-isolate">
-                            {formatUsd(m.input ?? 0, lang, latinDigits)}
-                          </td>
-                          <td className="py-2 text-end font-mono ltr-isolate">
-                            {formatUsd(m.output ?? 0, lang, latinDigits)}
-                          </td>
-                          <td className="py-2 text-end font-mono ltr-isolate">
-                            {formatUsd(m.cache ?? 0, lang, latinDigits)}
-                          </td>
-                        </tr>
-                      ))}
-                  </tbody>
-                </table>
-              )}
+              <SourceModelsTable src={src} allowedModels={models} />
             </div>
           ))}
         </div>
@@ -544,21 +658,33 @@ export const RoleDetailPage: React.FC<{ roleId: string }> = ({ roleId }) => {
             {hasCloud && (
               <>
                 <div className="rounded-2xl border border-[var(--m3-outline-subtle)] bg-[var(--m3-surface)] p-4">
-                  <div className="text-xs text-[var(--m3-text-muted)]">{tr('Daily Cloud Cap', 'سقف روزانه ابری')}</div>
+                  <div className="text-xs text-[var(--m3-text-muted)]">
+                    {tr('Daily Cloud Cap', 'سقف روزانه ابری')}
+                  </div>
                   <div className="mt-1 font-mono text-lg font-bold ltr-isolate">
-                    {role.daily ? formatUsd(role.daily, lang, latinDigits) : tr('Unlimited', 'نامحدود')}
+                    {role.daily
+                      ? formatUsd(role.daily, lang, latinDigits)
+                      : tr('Unlimited', 'نامحدود')}
                   </div>
                 </div>
                 <div className="rounded-2xl border border-[var(--m3-outline-subtle)] bg-[var(--m3-surface)] p-4">
-                  <div className="text-xs text-[var(--m3-text-muted)]">{tr('Weekly Cloud Cap', 'سقف هفتگی ابری')}</div>
+                  <div className="text-xs text-[var(--m3-text-muted)]">
+                    {tr('Weekly Cloud Cap', 'سقف هفتگی ابری')}
+                  </div>
                   <div className="mt-1 font-mono text-lg font-bold ltr-isolate">
-                    {role.weekly ? formatUsd(role.weekly, lang, latinDigits) : tr('Unlimited', 'نامحدود')}
+                    {role.weekly
+                      ? formatUsd(role.weekly, lang, latinDigits)
+                      : tr('Unlimited', 'نامحدود')}
                   </div>
                 </div>
                 <div className="rounded-2xl border border-[var(--m3-outline-subtle)] bg-[var(--m3-surface)] p-4">
-                  <div className="text-xs text-[var(--m3-text-muted)]">{tr('Monthly Cloud Cap', 'سقف ماهانه ابری')}</div>
+                  <div className="text-xs text-[var(--m3-text-muted)]">
+                    {tr('Monthly Cloud Cap', 'سقف ماهانه ابری')}
+                  </div>
                   <div className="mt-1 font-mono text-lg font-bold ltr-isolate">
-                    {role.monthly ? formatUsd(role.monthly, lang, latinDigits) : tr('Unlimited', 'نامحدود')}
+                    {role.monthly
+                      ? formatUsd(role.monthly, lang, latinDigits)
+                      : tr('Unlimited', 'نامحدود')}
                   </div>
                 </div>
               </>
@@ -574,9 +700,6 @@ export const RoleDetailPage: React.FC<{ roleId: string }> = ({ roleId }) => {
                       ? loc(LOCAL_LIMIT_TIERS[role.localLimits.tier].label)
                       : tr('Custom', 'سفارشی')}
                   </div>
-                  <div className="mt-0.5 text-[11px] text-[var(--m3-text-muted)]">
-                    {tr('No dollar caps · Hardware-governed', 'بدون هزینه دلاری · مبتنی بر سخت‌افزار')}
-                  </div>
                 </div>
                 <div className="rounded-2xl border border-[var(--m3-outline-subtle)] bg-[var(--m3-surface)] p-4">
                   <div className="text-xs text-[var(--m3-text-muted)]">
@@ -589,8 +712,8 @@ export const RoleDetailPage: React.FC<{ roleId: string }> = ({ roleId }) => {
                   </div>
                   {capacityLoad && capacityLoad.serverHourlyPool > 0 && (
                     <div className="mt-0.5 text-[11px] text-[var(--m3-text-muted)] tabular-nums">
-                      {tr('Peak load', 'اوج بار')}: {formatNum(capacityLoad.peakPercent, lang, latinDigits)}%{' '}
-                      {tr('of server pool', 'از ظرفیت سرور')}
+                      {tr('Peak load', 'اوج بار')}:{' '}
+                      {formatNum(capacityLoad.peakPercent, lang, latinDigits)}%
                     </div>
                   )}
                 </div>
@@ -613,23 +736,62 @@ export const RoleDetailPage: React.FC<{ roleId: string }> = ({ roleId }) => {
               </>
             )}
             <div className="rounded-2xl border border-[var(--m3-outline-subtle)] bg-[var(--m3-surface)] p-4">
-              <div className="text-xs text-[var(--m3-text-muted)]">{tr('Rate Limit', 'نرخ مجاز')}</div>
+              <div className="text-xs text-[var(--m3-text-muted)]">
+                {tr('Rate Limit', 'نرخ مجاز')}
+              </div>
               <div className="mt-1 font-mono text-lg font-bold tabular-nums">
                 {formatNum(role.rpm, lang, latinDigits)} RPM
               </div>
-              {hasLocal && role.localLimits?.maxConcurrentPerUser && (
-                <div className="mt-0.5 text-[11px] text-[var(--m3-text-muted)]">
-                  {tr('Max concurrent', 'هم‌زمانی مجاز')}: {formatNum(role.localLimits.maxConcurrentPerUser, lang, latinDigits)} / {tr('user', 'کاربر')}
-                </div>
-              )}
             </div>
           </div>
 
+          {/* Per-Model Budgets Card */}
+          {budgetRollup.configuredModelsCount > 0 && role.modelBudgets && (
+            <div className="space-y-3 rounded-2xl border border-[var(--m3-outline-subtle)] bg-[var(--m3-surface)] p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold">
+                  {tr('Per-Model Budget Breakdown', 'تفکیک بودجه هر مدل')}
+                </h3>
+                <span className="font-mono text-xs text-[var(--m3-text-secondary)] tabular-nums">
+                  {budgetRollup.totalDailyUsd > 0 &&
+                    `${formatUsd(budgetRollup.totalDailyUsd, lang, latinDigits, 0)}${tr('/day', '/روز')}`}
+                  {budgetRollup.totalDailyUsd > 0 && budgetRollup.totalDailyTokens > 0 ? ' · ' : ''}
+                  {budgetRollup.totalDailyTokens > 0 &&
+                    `${formatCompact(budgetRollup.totalDailyTokens, lang, latinDigits)} ${tr('tok/day', 'توکن/روز')}`}
+                </span>
+              </div>
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {Object.entries(role.modelBudgets).map(([mId, b]) => (
+                  <div
+                    key={mId}
+                    className="rounded-xl border border-[var(--m3-outline-subtle)] bg-[var(--m3-surface-low)] px-3.5 py-2.5 text-xs"
+                  >
+                    <div className="font-mono font-semibold text-[var(--m3-text)] ltr-isolate">
+                      {mId}
+                    </div>
+                    <div className="mt-1 font-mono text-[11px] text-[var(--m3-text-secondary)] tabular-nums">
+                      {b.dailyUsd
+                        ? `${formatUsd(b.dailyUsd, lang, latinDigits, 0)}/d`
+                        : null}
+                      {b.dailyUsd && b.monthlyUsd ? ' · ' : null}
+                      {b.monthlyUsd
+                        ? `${formatUsd(b.monthlyUsd, lang, latinDigits, 0)}/mo`
+                        : null}
+                      {b.dailyTokens
+                        ? `${formatCompact(b.dailyTokens, lang, latinDigits)} tok/d`
+                        : null}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Active Schedule Card */}
-          <div className="rounded-2xl border border-[var(--m3-outline-subtle)] bg-[var(--m3-surface)] p-5 space-y-2">
+          <div className="space-y-2 rounded-2xl border border-[var(--m3-outline-subtle)] bg-[var(--m3-surface)] p-5">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm font-semibold">
-                {tr('Active Calendar & Repeat Schedule', 'بازه تاریخی و زمان‌بندی تکرار')}
+                {tr('Active Timeframe & Multi-Condition Schedule', 'بازه زمانی و زمان‌بندی چندشرطی')}
               </h3>
               <button
                 type="button"
@@ -639,51 +801,47 @@ export const RoleDetailPage: React.FC<{ roleId: string }> = ({ roleId }) => {
                 {tr('Modify schedule', 'ویرایش زمان‌بندی')}
               </button>
             </div>
-            <RoleScheduleBadge schedule={role.schedule} roleActive={role.active} />
-            <p className="text-xs text-[var(--m3-text-secondary)]">
-              {formatRoleScheduleSummary(role.schedule, lang, latinDigits)}
-            </p>
+            <RoleScheduleBadge schedule={role.schedule} roleActive={role.active} variant="full" />
           </div>
         </div>
       )}
 
       {tab === 'usage' && (
         <div className="grid gap-5 md:grid-cols-2">
-          <div className="rounded-2xl border border-[var(--m3-outline-subtle)] bg-[var(--m3-surface)] p-5 space-y-2 text-xs">
+          <div className="space-y-2 rounded-2xl border border-[var(--m3-outline-subtle)] bg-[var(--m3-surface)] p-5 text-xs">
             <h2 className="text-sm font-semibold">{tr('30-Day Totals', 'جمع ۳۰ روزه')}</h2>
             <div className="flex justify-between py-1">
               <span className="text-[var(--m3-text-secondary)]">{tr('Requests', 'درخواست‌ها')}</span>
               <strong className="font-mono">{formatNum(totals30d.count, lang, latinDigits)}</strong>
             </div>
             <div className="flex justify-between py-1">
-              <span className="text-[var(--m3-text-secondary)]">{tr('Tokens', 'توکن‌ها')}</span>
-              <strong className="font-mono">{formatCompact(totals30d.tokens, lang, latinDigits)}</strong>
+              <span className="text-[var(--m3-text-secondary)]">{tr('Total Tokens', 'مجموع توکن‌ها')}</span>
+              <strong className="font-mono">
+                {formatCompact(totals30d.tokens, lang, latinDigits)}
+              </strong>
             </div>
-            {hasCloud ? (
-              <div className="flex justify-between py-1">
-                <span className="text-[var(--m3-text-secondary)]">{tr('Cloud Spend', 'هزینه ابری')}</span>
-                <strong className="font-mono ltr-isolate">{formatUsd(totals30d.cost, lang, latinDigits)}</strong>
-              </div>
-            ) : (
-              <div className="flex justify-between py-1">
-                <span className="text-[var(--m3-text-secondary)]">{tr('Billing Model', 'مدل محاسبه')}</span>
-                <strong className="text-[var(--m3-success)]">
-                  {tr('On-premise GPU · No $ spend', 'سخت‌افزار محلی · بدون هزینه دلاری')}
-                </strong>
-              </div>
-            )}
+            <div className="flex justify-between py-1">
+              <span className="text-[var(--m3-text-secondary)]">
+                {tr('Cloud Spend (USD)', 'هزینه ابری (دلار)')}
+              </span>
+              <strong className="font-mono ltr-isolate">
+                {formatUsd(totals30d.cost, lang, latinDigits)}
+              </strong>
+            </div>
           </div>
           <div className="rounded-2xl border border-[var(--m3-outline-subtle)] bg-[var(--m3-surface)] p-5">
-            <h2 className="mb-3 text-sm font-semibold">{tr('Model Share (30d)', 'سهم مدل‌ها (۳۰ روز)')}</h2>
+            <h2 className="mb-3 text-sm font-semibold">
+              {tr('Model Share (30d)', 'سهم مدل‌ها (۳۰ روز)')}
+            </h2>
             <DistributionChart items={modelDist} metric="tokens" mode="bars" />
           </div>
         </div>
       )}
 
       {tab === 'history' && (
-        <div className="rounded-2xl border border-[var(--m3-outline-subtle)] bg-[var(--m3-surface)] p-5">
-          <div className="divide-y divide-[var(--m3-outline-subtle)] text-xs">
-            {historyEvents.slice(0, 12).map((evt) => (
+        <div className="overflow-hidden rounded-2xl border border-[var(--m3-outline-subtle)] bg-[var(--m3-surface)]">
+          <div className="divide-y divide-[var(--m3-outline-subtle)] px-5 py-2 text-xs">
+            {historyPagination.items.map((evt) => (
               <div key={evt.id} className="flex items-center justify-between py-2.5">
                 <div>
                   <div className="font-medium">{loc(evt.summary)}</div>
@@ -697,6 +855,15 @@ export const RoleDetailPage: React.FC<{ roleId: string }> = ({ roleId }) => {
               </div>
             ))}
           </div>
+          <TablePagination
+            page={historyPagination.page}
+            totalPages={historyPagination.totalPages}
+            totalItems={historyPagination.totalItems}
+            startIndex={historyPagination.startIndex}
+            endIndex={historyPagination.endIndex}
+            pageSize={historyPagination.pageSize}
+            onPageChange={historyPagination.setPage}
+          />
         </div>
       )}
 
@@ -727,12 +894,17 @@ export const RoleDetailPage: React.FC<{ roleId: string }> = ({ roleId }) => {
         <div className="space-y-4">
           {nonMembers.length === 0 ? (
             <p className="text-xs text-[var(--m3-text-muted)]">
-              {tr('All active non-admin users are already members of this rule.', 'تمامی کاربران فعال هم‌اکنون عضو این قانون هستند.')}
+              {tr(
+                'All active non-admin users are already members of this rule.',
+                'تمامی کاربران فعال هم‌اکنون عضو این قانون هستند.'
+              )}
             </p>
           ) : (
             <>
               <div>
-                <label className="mb-1 block text-xs font-medium">{tr('Select User', 'انتخاب کاربر')}</label>
+                <label className="mb-1 block text-xs font-medium">
+                  {tr('Select User', 'انتخاب کاربر')}
+                </label>
                 <select
                   value={pickUserId}
                   onChange={(e) => setPickUserId(e.target.value)}

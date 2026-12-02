@@ -5,7 +5,6 @@ import type {
   AuditEvent,
   ModelPricing,
   ModelSource,
-  NotificationItem,
   RoleMembership,
   UsageRecord,
   User,
@@ -122,9 +121,8 @@ export function createSeedDatabase(now = Date.now()): AppDatabase {
       ledger: [],
       attributes: { office: 'HQ · Floor 4' },
       notes: 'Primary gateway administrator',
-      mfa: true,
-      passkey: true,
       identity: true,
+      oidcLinked: true,
       created: now - 96 * DAY,
     },
     {
@@ -145,9 +143,9 @@ export function createSeedDatabase(now = Date.now()): AppDatabase {
       ledger: [{ time: now - 14 * DAY, amount: 25, note: 'Initial pilot credit' }],
       attributes: { office: 'HQ · Floor 3' },
       notes: 'Engineering lead',
-      mfa: true,
-      passkey: false,
       identity: true,
+      oidcLinked: true,
+      rulePriorityOrder: ['role-hybrid', 'role-cloud-2'],
       created: now - 90 * DAY,
     },
     {
@@ -168,9 +166,9 @@ export function createSeedDatabase(now = Date.now()): AppDatabase {
       ledger: [],
       attributes: { office: 'HQ · Floor 3' },
       notes: 'Senior backend developer',
-      mfa: true,
-      passkey: false,
-      identity: false,
+      identity: true,
+      oidcLinked: true,
+      rulePriorityOrder: ['role-cloud', 'role-hybrid', 'role-local', 'role-cloud-2'],
       created: now - 87 * DAY,
     },
     {
@@ -191,9 +189,9 @@ export function createSeedDatabase(now = Date.now()): AppDatabase {
       ledger: [],
       attributes: { office: 'HQ · Floor 2' },
       notes: 'Hit Cloud Pro daily limit today',
-      mfa: false,
-      passkey: false,
-      identity: false,
+      identity: true,
+      oidcLinked: true,
+      rulePriorityOrder: ['role-cloud', 'role-local'],
       created: now - 78 * DAY,
     },
     {
@@ -214,9 +212,8 @@ export function createSeedDatabase(now = Date.now()): AppDatabase {
       ledger: [],
       attributes: { office: 'Remote' },
       notes: '',
-      mfa: true,
-      passkey: false,
-      identity: false,
+      identity: true,
+      oidcLinked: true,
       created: now - 69 * DAY,
     },
     {
@@ -237,9 +234,8 @@ export function createSeedDatabase(now = Date.now()): AppDatabase {
       ledger: [],
       attributes: { office: 'Lab B' },
       notes: '',
-      mfa: false,
-      passkey: false,
       identity: false,
+      oidcLinked: false,
       created: now - 60 * DAY,
     },
     {
@@ -260,9 +256,8 @@ export function createSeedDatabase(now = Date.now()): AppDatabase {
       ledger: [],
       attributes: { office: 'Cluster' },
       notes: 'CI pipeline service account',
-      mfa: false,
-      passkey: false,
       identity: false,
+      oidcLinked: false,
       created: now - 51 * DAY,
     },
     {
@@ -283,9 +278,8 @@ export function createSeedDatabase(now = Date.now()): AppDatabase {
       ledger: [],
       attributes: { office: 'Lab B' },
       notes: 'Temporarily paused — offboarding pending',
-      mfa: false,
-      passkey: false,
       identity: false,
+      oidcLinked: false,
       created: now - 42 * DAY,
     },
   ];
@@ -293,11 +287,11 @@ export function createSeedDatabase(now = Date.now()): AppDatabase {
   const sources: ModelSource[] = [
     {
       id: 'qwen',
-      name: ['Atlas GPU Cluster', 'کلاستر GPU اطلس'],
+      name: ['Atlas Local Cluster', 'کلاستر محلی اطلس'],
       type: 'local',
       protocol: 'openai',
       provider: 'vLLM',
-      url: 'http://atlas.onprem.example:8000/v1',
+      url: 'http://10.24.0.12:8000/v1',
       active: true,
       healthy: true,
       concurrency: 12,
@@ -309,17 +303,9 @@ export function createSeedDatabase(now = Date.now()): AppDatabase {
         makeModel('llama-3.3-70b', 0, 0, 0),
       ],
       created: now - 55 * DAY,
-      notes: '4x H100 internal inference rack',
+      notes: 'Primary internal vLLM inference cluster',
       proxy: '',
       credential: false,
-      hardwareSpec: {
-        presetId: 'cluster-320',
-        gpuModel: 'NVIDIA H100 80GB',
-        gpuCount: 4,
-        vramGb: 320,
-        cpuCores: 64,
-        ramGb: 512,
-      },
       capacityBenchmark: {
         tokensPerSec: 185,
         maxConcurrentStreams: 12,
@@ -334,7 +320,7 @@ export function createSeedDatabase(now = Date.now()): AppDatabase {
       type: 'local',
       protocol: 'openai',
       provider: 'Ollama',
-      url: 'http://lab.onprem.example:11434/v1',
+      url: 'http://10.24.0.28:11434/v1',
       active: true,
       healthy: true,
       concurrency: 4,
@@ -342,17 +328,9 @@ export function createSeedDatabase(now = Date.now()): AppDatabase {
       privacy: 'private',
       models: [makeModel('qwen2.5-7b', 0, 0, 0), makeModel('llama-3.2-3b', 0, 0, 0)],
       created: now - 47 * DAY,
-      notes: 'Workstation GPU node for fast lightweight Qwen/Llama',
+      notes: 'Lightweight internal Ollama node for fast Qwen/Llama',
       proxy: '',
       credential: false,
-      hardwareSpec: {
-        presetId: 'workstation-24',
-        gpuModel: 'NVIDIA RTX 4090 24GB',
-        gpuCount: 1,
-        vramGb: 24,
-        cpuCores: 16,
-        ramGb: 64,
-      },
       capacityBenchmark: {
         tokensPerSec: 68,
         maxConcurrentStreams: 4,
@@ -363,7 +341,7 @@ export function createSeedDatabase(now = Date.now()): AppDatabase {
     },
     {
       id: 'openai',
-      name: 'OpenAI',
+      name: 'OpenAI · Primary Key',
       type: 'internet',
       protocol: 'openai',
       provider: 'OpenAI',
@@ -373,19 +351,43 @@ export function createSeedDatabase(now = Date.now()): AppDatabase {
       concurrency: 20,
       priority: 1,
       privacy: 'shared',
+      authMethod: 'api_key',
       models: [
         makeModel('gpt-4o (ASTRA)', 2.5, 10, 1.25),
         makeModel('gpt-4.1', 2, 8, 0.5),
         makeModel('gpt-4.1-mini', 0.4, 1.6, 0.1),
       ],
       created: now - 39 * DAY,
-      notes: 'Enterprise OpenAI organization key',
+      notes: 'Enterprise OpenAI organization API key',
+      proxy: '',
+      credential: true,
+    },
+    {
+      id: 'openai-oauth',
+      name: 'OpenAI · Codex OAuth Pool',
+      type: 'internet',
+      protocol: 'openai',
+      provider: 'OpenAI',
+      url: 'https://api.openai.example/v1',
+      active: true,
+      healthy: true,
+      concurrency: 16,
+      priority: 2,
+      privacy: 'shared',
+      authMethod: 'oauth',
+      oauthAccountEmail: 'codex-pool@onprem.example',
+      models: [
+        makeModel('gpt-4o (ASTRA)', 2.5, 10, 1.25),
+        makeModel('gpt-4.1', 2, 8, 0.5),
+      ],
+      created: now - 28 * DAY,
+      notes: 'Sub2api OAuth upstream account pool (load-balanced)',
       proxy: '',
       credential: true,
     },
     {
       id: 'anthropic',
-      name: 'Anthropic',
+      name: 'Anthropic · Claude OAuth',
       type: 'internet',
       protocol: 'anthropic',
       provider: 'Anthropic',
@@ -395,19 +397,43 @@ export function createSeedDatabase(now = Date.now()): AppDatabase {
       concurrency: 12,
       priority: 1,
       privacy: 'shared',
+      authMethod: 'oauth',
+      oauthAccountEmail: 'claude-team@onprem.example',
       models: [
         makeModel('claude-opus-4', 15, 75, 1.5),
         makeModel('claude-sonnet-4', 3, 15, 0.3),
         makeModel('claude-haiku-3.5', 0.8, 4, 0.08),
       ],
       created: now - 31 * DAY,
-      notes: 'Full Claude model suite',
+      notes: 'Full Claude suite connected via Sub2api OAuth',
       proxy: '',
       credential: true,
     },
     {
       id: 'google',
-      name: 'Google AI',
+      name: 'Google AI · Primary Key',
+      type: 'internet',
+      protocol: 'openai',
+      provider: 'Google',
+      url: 'https://generativelanguage.example/v1',
+      active: true,
+      healthy: true,
+      concurrency: 15,
+      priority: 1,
+      privacy: 'shared',
+      authMethod: 'api_key',
+      models: [
+        makeModel('gemini-2.5-pro', 1.25, 10, 0.31),
+        makeModel('gemini-2.5-flash', 0.3, 2.5, 0.03),
+      ],
+      created: now - 24 * DAY,
+      notes: 'Gemini API key pool',
+      proxy: '',
+      credential: true,
+    },
+    {
+      id: 'google-oauth',
+      name: 'Google AI · Workspace OAuth',
       type: 'internet',
       protocol: 'openai',
       provider: 'Google',
@@ -417,9 +443,14 @@ export function createSeedDatabase(now = Date.now()): AppDatabase {
       concurrency: 15,
       priority: 2,
       privacy: 'shared',
-      models: [makeModel('gemini-2.5-flash', 0.3, 2.5, 0.03)],
-      created: now - 24 * DAY,
-      notes: 'Fast multimodal cloud fallback',
+      authMethod: 'oauth',
+      oauthAccountEmail: 'gemini-ops@onprem.example',
+      models: [
+        makeModel('gemini-2.5-pro', 1.25, 10, 0.31),
+        makeModel('gemini-2.5-flash', 0.3, 2.5, 0.03),
+      ],
+      created: now - 18 * DAY,
+      notes: 'Secondary Gemini OAuth pool for high throughput',
       proxy: '',
       credential: true,
     },
@@ -429,7 +460,7 @@ export function createSeedDatabase(now = Date.now()): AppDatabase {
       type: 'local',
       protocol: 'anthropic',
       provider: 'Custom',
-      url: 'http://reserve.unreachable.onprem.example',
+      url: 'http://10.24.0.99:8000/v1',
       active: false,
       healthy: false,
       concurrency: 4,
@@ -440,14 +471,6 @@ export function createSeedDatabase(now = Date.now()): AppDatabase {
       notes: 'Standby node — maintenance mode',
       proxy: '',
       credential: false,
-      hardwareSpec: {
-        presetId: 'dual-48',
-        gpuModel: 'NVIDIA RTX A6000 48GB',
-        gpuCount: 1,
-        vramGb: 48,
-        cpuCores: 24,
-        ramGb: 128,
-      },
       capacityBenchmark: {
         tokensPerSec: 84,
         maxConcurrentStreams: 6,
@@ -468,37 +491,121 @@ export function createSeedDatabase(now = Date.now()): AppDatabase {
       id: 'role-cloud',
       name: ['Cloud Pro', 'دسترسی ابری حرفه‌ای'],
       type: 'internet',
-      sources: ['openai', 'anthropic'],
+      priority: 1,
+      sources: ['openai', 'openai-oauth', 'anthropic'],
       mode: 'pick',
       models: ['gpt-4o (ASTRA)', 'gpt-4.1', 'gpt-4.1-mini'],
       patterns: ['claude-*'],
+      modelBudgets: {
+        'gpt-4o (ASTRA)': { dailyUsd: 2.5, monthlyUsd: 25 },
+        'claude-sonnet-4': { dailyUsd: 1.5, monthlyUsd: 15 },
+        'gpt-4.1': { dailyUsd: 1.0, monthlyUsd: 10 },
+      },
       five: null,
       daily: 5,
       weekly: 20,
       monthly: 50,
       localDailyRequests: null,
       localWeeklyRequests: null,
+      memberPriorityTiers: {
+        sara: 1,
+        parham: 1,
+        nima: 2,
+      },
       schedule: {
+        unlimited: true,
         startDate: isoDateOffset(-14),
         endDate: isoDateOffset(45),
         repeatEnabled: false,
         daysOfWeek: [6, 0, 1, 2, 3, 4, 5],
         timeSlots: [{ start: '08:00', end: '20:00' }],
+        conditions: [],
       },
       rpm: 20,
       validity: 30,
       active: true,
-      notes: 'GPT-4o (ASTRA) + full Claude suite with per-member USD spend guard',
+      notes: 'GPT-4o (ASTRA) + full Claude suite with per-model & total USD guard',
       assignedGroupIds: ['grp-eng', 'grp-data'],
     },
     {
+      id: 'role-cloud-2',
+      name: ['Cloud Rule 2', 'قانون ابری ۲'],
+      type: 'internet',
+      priority: 2,
+      sources: ['google', 'google-oauth', 'openai'],
+      mode: 'pick',
+      models: ['gemini-2.5-pro', 'gemini-2.5-flash', 'gpt-4.1-mini'],
+      patterns: [],
+      modelBudgets: {
+        'gemini-2.5-pro': { dailyUsd: 4, monthlyUsd: 40 },
+        'gemini-2.5-flash': { dailyUsd: 1.5, monthlyUsd: 15 },
+        'gpt-4.1-mini': { dailyUsd: 1.5, monthlyUsd: 15 },
+      },
+      five: null,
+      daily: 7,
+      weekly: 28,
+      monthly: 70,
+      localDailyRequests: null,
+      localWeeklyRequests: null,
+      memberPriorityTiers: {
+        parham: 1,
+        sara: 1,
+        roya: 2,
+      },
+      schedule: {
+        unlimited: true,
+        startDate: isoDateOffset(-7),
+        endDate: isoDateOffset(90),
+        repeatEnabled: true,
+        daysOfWeek: [6, 1, 5],
+        timeSlots: [
+          { start: '12:30', end: '16:30' },
+          { start: '17:40', end: '19:30' },
+        ],
+        conditions: [
+          {
+            id: 'cond-sat-mon',
+            daysOfWeek: [6, 1], // Saturday & Monday
+            allDay: false,
+            timeSlots: [
+              { start: '12:30', end: '16:30' },
+              { start: '17:40', end: '19:30' },
+            ],
+          },
+          {
+            id: 'cond-fri-allday',
+            daysOfWeek: [5], // Friday all day
+            allDay: true,
+            timeSlots: [],
+          },
+          {
+            id: 'cond-sat-morning',
+            daysOfWeek: [6], // Saturday 08:00-09:00
+            allDay: false,
+            timeSlots: [{ start: '08:00', end: '09:00' }],
+          },
+        ],
+      },
+      rpm: 24,
+      validity: 365,
+      active: true,
+      notes: 'Unlimited timeframe · Multi-condition Sat/Mon windows + Friday all-day + Sat morning slot',
+      assignedGroupIds: ['grp-eng'],
+    },
+    {
       id: 'role-local',
-      name: ['Local Compute', 'پردازش محلی GPU'],
+      name: ['Local Compute', 'پردازش محلی'],
       type: 'local',
+      priority: 3,
       sources: ['qwen', 'lab'],
       mode: 'all',
       models: [],
       patterns: [],
+      modelBudgets: {
+        'qwen2.5-32b': { dailyTokens: 600_000 },
+        'deepseek-r1-14b': { dailyTokens: 400_000 },
+        'qwen2.5-7b': { dailyTokens: 200_000 },
+      },
       five: null,
       daily: null,
       weekly: null,
@@ -513,30 +620,54 @@ export function createSeedDatabase(now = Date.now()): AppDatabase {
         maxConcurrentPerUser: 4,
       },
       localPriorityOrder: ['sara', 'build', 'nima', 'roya'],
+      memberPriorityTiers: {
+        sara: 1,
+        build: 1,
+        nima: 2,
+        roya: 3,
+      },
       schedule: {
+        unlimited: false,
         startDate: '2026-11-10',
         endDate: '2026-12-10',
         repeatEnabled: true,
-        daysOfWeek: [6, 0, 3], // Saturday, Sunday, Wednesday
+        daysOfWeek: [6, 0, 3],
         timeSlots: [
           { start: '12:00', end: '16:00' },
           { start: '18:00', end: '22:00' },
+        ],
+        conditions: [
+          {
+            id: 'cond-local-1',
+            daysOfWeek: [6, 0, 3],
+            allDay: false,
+            timeSlots: [
+              { start: '12:00', end: '16:00' },
+              { start: '18:00', end: '22:00' },
+            ],
+          },
         ],
       },
       rpm: 24,
       validity: 90,
       active: true,
-      notes: 'Internal Qwen, DeepSeek & Llama models governed by calibrated token quotas & priority queue',
+      notes: 'Internal Qwen, DeepSeek & Llama models governed by calibrated token quotas & tiered priority',
       assignedGroupIds: ['grp-eng', 'grp-design', 'grp-ci'],
     },
     {
       id: 'role-hybrid',
       name: ['Engineering Hybrid', 'ترکیبی مهندسی'],
       type: 'mixed',
-      sources: ['openai', 'qwen'],
+      priority: 4,
+      sources: ['openai', 'openai-oauth', 'qwen'],
       mode: 'pick',
       models: ['gpt-4o (ASTRA)', 'qwen2.5-32b', 'deepseek-r1-14b'],
       patterns: [],
+      modelBudgets: {
+        'gpt-4o (ASTRA)': { dailyUsd: 8, monthlyUsd: 100 },
+        'qwen2.5-32b': { dailyTokens: 300_000 },
+        'deepseek-r1-14b': { dailyTokens: 200_000 },
+      },
       five: null,
       daily: 8,
       weekly: 35,
@@ -551,12 +682,25 @@ export function createSeedDatabase(now = Date.now()): AppDatabase {
         maxConcurrentPerUser: 2,
       },
       localPriorityOrder: ['parham', 'sara'],
+      memberPriorityTiers: {
+        parham: 1,
+        sara: 1,
+      },
       schedule: {
+        unlimited: true,
         startDate: isoDateOffset(-10),
         endDate: isoDateOffset(50),
         repeatEnabled: true,
         daysOfWeek: [6, 0, 1, 2, 3, 4],
         timeSlots: [{ start: '08:00', end: '21:00' }],
+        conditions: [
+          {
+            id: 'cond-hyb-1',
+            daysOfWeek: [6, 0, 1, 2, 3, 4],
+            allDay: false,
+            timeSlots: [{ start: '08:00', end: '21:00' }],
+          },
+        ],
       },
       rpm: 30,
       validity: 60,
@@ -568,6 +712,7 @@ export function createSeedDatabase(now = Date.now()): AppDatabase {
       id: 'role-research',
       name: ['Research Lab', 'آزمایشگاه پژوهش'],
       type: 'local',
+      priority: 5,
       sources: ['lab', 'qwen'],
       mode: 'pick',
       models: ['qwen2.5-7b', 'deepseek-r1-14b'],
@@ -586,12 +731,18 @@ export function createSeedDatabase(now = Date.now()): AppDatabase {
         maxConcurrentPerUser: 1,
       },
       localPriorityOrder: ['navid', 'leila'],
+      memberPriorityTiers: {
+        navid: 1,
+        leila: 2,
+      },
       schedule: {
+        unlimited: false,
         startDate: isoDateOffset(-5),
         endDate: isoDateOffset(35),
         repeatEnabled: false,
         daysOfWeek: [6, 0, 1, 2, 3],
         timeSlots: [{ start: '09:00', end: '18:00' }],
+        conditions: [],
       },
       rpm: 12,
       validity: 60,
@@ -603,6 +754,7 @@ export function createSeedDatabase(now = Date.now()): AppDatabase {
       id: 'role-pilot',
       name: ['Cloud Pilot', 'آزمایش ابری'],
       type: 'internet',
+      priority: 6,
       sources: ['openai', 'google'],
       mode: 'pick',
       models: ['gpt-4.1-mini', 'gemini-2.5-flash'],
@@ -614,11 +766,13 @@ export function createSeedDatabase(now = Date.now()): AppDatabase {
       localDailyRequests: null,
       localWeeklyRequests: null,
       schedule: {
+        unlimited: false,
         startDate: isoDateOffset(5),
         endDate: isoDateOffset(35),
         repeatEnabled: false,
         daysOfWeek: [6, 0, 1, 2, 3],
         timeSlots: [{ start: '09:00', end: '17:00' }],
+        conditions: [],
       },
       rpm: 10,
       validity: 30,
@@ -632,19 +786,33 @@ export function createSeedDatabase(now = Date.now()): AppDatabase {
     { id: 'mem-1', user: 'sara', roleId: 'role-local', expires: now + 50 * DAY, rpm: null, created: now - 25 * DAY, via: 'group' },
     { id: 'mem-2', user: 'sara', roleId: 'role-cloud', expires: now + 17 * DAY, rpm: null, created: now - 25 * DAY, via: 'group' },
     { id: 'mem-3', user: 'sara', roleId: 'role-hybrid', expires: now + 45 * DAY, rpm: null, created: now - 20 * DAY, via: 'group' },
+    { id: 'mem-11', user: 'sara', roleId: 'role-cloud-2', expires: now + 365 * DAY, rpm: null, created: now - 10 * DAY, via: 'group' },
     { id: 'mem-4', user: 'nima', roleId: 'role-local', expires: now + 62 * DAY, rpm: 18, created: now - 25 * DAY, via: 'direct' },
     { id: 'mem-5', user: 'nima', roleId: 'role-cloud', expires: now + 12 * DAY, rpm: null, created: now - 25 * DAY, via: 'group' },
     { id: 'mem-6', user: 'roya', roleId: 'role-local', expires: now + 55 * DAY, rpm: null, created: now - 25 * DAY, via: 'group' },
+    { id: 'mem-12', user: 'roya', roleId: 'role-cloud-2', expires: now + 365 * DAY, rpm: null, created: now - 8 * DAY, via: 'direct' },
     { id: 'mem-7', user: 'navid', roleId: 'role-research', expires: now + 10 * DAY, rpm: null, created: now - 25 * DAY, via: 'group' },
     { id: 'mem-8', user: 'build', roleId: 'role-local', expires: now + 75 * DAY, rpm: null, created: now - 25 * DAY, via: 'group' },
     { id: 'mem-9', user: 'leila', roleId: 'role-research', expires: now - 2 * DAY, rpm: null, created: now - 35 * DAY, via: 'group' },
     { id: 'mem-10', user: 'parham', roleId: 'role-hybrid', expires: now + 58 * DAY, rpm: null, created: now - 20 * DAY, via: 'group' },
+    { id: 'mem-13', user: 'parham', roleId: 'role-cloud', expires: now + 60 * DAY, rpm: null, created: now - 18 * DAY, via: 'group' },
+    { id: 'mem-14', user: 'parham', roleId: 'role-cloud-2', expires: now + 365 * DAY, rpm: null, created: now - 10 * DAY, via: 'group' },
   ];
 
-  const keySeeds: Array<[string, string, string, string, string[]]> = [
+  const keySeeds: Array<[string, string, string, string, string[], Record<string, string[]>?]> = [
     ['sara-local', 'sara', 'role-local', 'VS Code · Local', []],
     ['sara-cloud', 'sara', 'role-cloud', 'Workstation · Cloud', []],
-    ['sara-hybrid', 'sara', 'role-hybrid', 'Cursor · Hybrid', ['gpt-4o (ASTRA)', 'qwen2.5-32b']],
+    [
+      'sara-hybrid',
+      'sara',
+      'role-hybrid',
+      'Cursor · Multi-Rule',
+      ['gpt-4o (ASTRA)', 'qwen2.5-32b', 'gemini-2.5-pro'],
+      {
+        'role-hybrid': ['gpt-4o (ASTRA)', 'qwen2.5-32b'],
+        'role-cloud-2': ['gemini-2.5-pro'],
+      },
+    ],
     ['nima-cloud', 'nima', 'role-cloud', 'Data Studio', ['gpt-4.1-mini', 'claude-sonnet-4']],
     ['nima-local', 'nima', 'role-local', 'Notebook', []],
     ['roya-local', 'roya', 'role-local', 'Prototyping', []],
@@ -653,10 +821,11 @@ export function createSeedDatabase(now = Date.now()): AppDatabase {
     ['parham-hybrid', 'parham', 'role-hybrid', 'MacBook Pro', []],
   ];
 
-  const keys: ApiKey[] = keySeeds.map(([id, user, roleId, name, models], i) => ({
+  const keys: ApiKey[] = keySeeds.map(([id, user, roleId, name, models, ruleModels], i) => ({
     id,
     user,
     roleId,
+    ruleModels,
     name,
     mode: models.length ? 'pick' : 'all',
     models,
@@ -674,27 +843,52 @@ export function createSeedDatabase(now = Date.now()): AppDatabase {
 
   const usage: UsageRecord[] = [];
   const resolvePool = (key: ApiKey) => {
-    const role = roles.find((r) => r.id === key.roleId)!;
-    return sources
-      .filter((s) => role.sources.includes(s.id))
-      .flatMap((s) =>
-        s.models
-          .filter((m) => {
-            const roleOk =
-              role.mode === 'all' ||
-              role.models.includes(m.id) ||
-              role.patterns.some((p) => {
-                const re = new RegExp(
-                  '^' + p.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*') + '$',
-                  'i'
-                );
-                return re.test(m.id);
-              });
-            const keyOk = key.mode === 'all' || key.models.includes(m.id);
-            return roleOk && keyOk;
-          })
-          .map((m) => ({ source: s.id, sourceType: s.type, protocol: s.protocol, ...m }))
-      );
+    const roleIds = key.ruleModels ? Object.keys(key.ruleModels) : [key.roleId];
+    const items: Array<{
+      roleId: string;
+      source: string;
+      sourceType: 'local' | 'internet';
+      protocol: 'openai' | 'anthropic';
+      id: string;
+      input: number | null;
+      output: number | null;
+      cache: number | null;
+    }> = [];
+    for (const rId of roleIds) {
+      const role = roles.find((r) => r.id === rId);
+      if (!role) continue;
+      const pickedForRule = key.ruleModels?.[rId];
+      for (const s of sources.filter((src) => role.sources.includes(src.id))) {
+        for (const m of s.models) {
+          const roleOk =
+            role.mode === 'all' ||
+            role.models.includes(m.id) ||
+            role.patterns.some((p) => {
+              const re = new RegExp(
+                '^' + p.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*') + '$',
+                'i'
+              );
+              return re.test(m.id);
+            });
+          const keyOk = pickedForRule
+            ? pickedForRule.includes(m.id)
+            : key.mode === 'all' || key.models.includes(m.id);
+          if (roleOk && keyOk) {
+            items.push({
+              roleId: rId,
+              source: s.id,
+              sourceType: s.type,
+              protocol: s.protocol,
+              id: m.id,
+              input: m.input,
+              output: m.output,
+              cache: m.cache,
+            });
+          }
+        }
+      }
+    }
+    return items;
   };
 
   // Historical hourly records over 35 days
@@ -728,7 +922,7 @@ export function createSeedDatabase(now = Date.now()): AppDatabase {
         time: now - hours * HOUR - Math.floor(rng() * 3_500_000),
         user: key.user,
         key: key.id,
-        roleId: key.roleId,
+        roleId: choice.roleId,
         source: choice.source,
         model: choice.id,
         sourceType: choice.sourceType,
@@ -746,7 +940,7 @@ export function createSeedDatabase(now = Date.now()): AppDatabase {
     }
   }
 
-  // Dense minute-level live telemetry over the last 60 minutes (supports 1m / 5m / 15m / 1h charts!)
+  // Dense minute-level live telemetry over the last 60 minutes (populates past-hour leaderboard & 1m/5m/15m/1h charts)
   const liveKeys = keys.filter((k) => ['sara', 'nima', 'roya', 'build', 'parham'].includes(k.user));
   for (let mins = 0; mins < 60; mins++) {
     const burst = mins < 5 ? 4 : mins < 15 ? 3 : 2;
@@ -755,8 +949,9 @@ export function createSeedDatabase(now = Date.now()): AppDatabase {
       const pool = resolvePool(key);
       if (!pool.length) continue;
       const choice = pool[(mins + i * 2) % pool.length];
-      const input = Math.floor(1200 + rng() * 18000);
-      const output = Math.floor(220 + rng() * 2400);
+      const boost = key.user === 'sara' ? 1.55 : 1;
+      const input = Math.floor((1200 + rng() * 18000) * boost);
+      const output = Math.floor((220 + rng() * 2400) * boost);
       const cache = Math.floor(input * 0.22);
       const cost =
         choice.sourceType === 'local'
@@ -774,7 +969,7 @@ export function createSeedDatabase(now = Date.now()): AppDatabase {
         time: now - mins * MINUTE - Math.floor(rng() * 48_000),
         user: key.user,
         key: key.id,
-        roleId: key.roleId,
+        roleId: choice.roleId,
         source: choice.source,
         model: choice.id,
         sourceType: choice.sourceType,
@@ -792,7 +987,7 @@ export function createSeedDatabase(now = Date.now()): AppDatabase {
     }
   }
 
-  // Realistic Journey-4 diagnostic telemetry: Nima hits daily $5 cap on Cloud Pro; Sara near cap (~84%)
+  // Diagnostic telemetry: Nima hits daily $5 cap on Cloud Pro; Sara near cap (~84%)
   const sumRecent = (uId: string, rId: string) =>
     usage.reduce(
       (s, r) => s + (r.user === uId && r.roleId === rId && r.time > now - DAY ? r.cost : 0),
@@ -813,7 +1008,7 @@ export function createSeedDatabase(now = Date.now()): AppDatabase {
       for (let i = 0; i < chunks; i++) {
         usage.push({
           id: `req-diag-${uId}-${i}`,
-          time: now - (i + 1) * 42 * MINUTE,
+          time: now - (i + 1) * 16 * MINUTE,
           user: uId,
           key: kId,
           roleId: 'role-cloud',
@@ -869,7 +1064,7 @@ export function createSeedDatabase(now = Date.now()): AppDatabase {
       action: 'rule.assign',
       summary: ['Assigned Cloud Pro to Sara Ahmadi', 'قانون دسترسی ابری حرفه‌ای به سارا احمدی اختصاص یافت'],
       method: 'POST',
-      auth: 'password',
+      auth: 'oidc',
       result: 'success',
       duration: 14,
       ip: '192.0.2.12',
@@ -883,7 +1078,7 @@ export function createSeedDatabase(now = Date.now()): AppDatabase {
       action: 'membership.override',
       summary: ['Set 18 RPM override for Nima Rezaei on Local Compute', 'استثنای ۱۸ درخواست/دقیقه برای نیما رضایی ثبت شد'],
       method: 'PATCH',
-      auth: 'password',
+      auth: 'oidc',
       result: 'success',
       duration: 19,
       ip: '192.0.2.12',
@@ -894,9 +1089,9 @@ export function createSeedDatabase(now = Date.now()): AppDatabase {
       actor: 'admin',
       email: 'admin@onprem.example',
       action: 'source.test',
-      summary: ['Tested Atlas GPU Cluster connection (3 models)', 'اتصال کلاستر GPU اطلس بررسی شد (۳ مدل)'],
+      summary: ['Ran capacity test on Atlas Local Cluster (3 models)', 'تست ظرفیت کلاستر محلی اطلس انجام شد (۳ مدل)'],
       method: 'POST',
-      auth: 'password',
+      auth: 'keycloak',
       result: 'success',
       duration: 32,
       ip: '192.0.2.12',
@@ -907,9 +1102,9 @@ export function createSeedDatabase(now = Date.now()): AppDatabase {
       actor: 'admin',
       email: 'admin@onprem.example',
       action: 'rule.update',
-      summary: ['Updated Cloud Pro daily spend cap ($3 → $5)', 'سقف روزانهٔ قانون ابری حرفه‌ای تغییر کرد (۳ ← ۵ دلار)'],
+      summary: ['Configured multi-condition schedule on Cloud Rule 2', 'زمان‌بندی چندشرطی برای قانون ابری ۲ تنظیم شد'],
       method: 'PATCH',
-      auth: 'password',
+      auth: 'keycloak',
       result: 'success',
       duration: 21,
       ip: '192.0.2.12',
@@ -921,9 +1116,9 @@ export function createSeedDatabase(now = Date.now()): AppDatabase {
       email: 'sara@onprem.example',
       targetUserId: 'sara',
       action: 'key.add',
-      summary: ['Created personal API key Cursor · Hybrid', 'کلید شخصی Cursor · Hybrid ساخته شد'],
+      summary: ['Created multi-rule API key Cursor · Multi-Rule', 'کلید چندقانونی Cursor · Multi-Rule ساخته شد'],
       method: 'POST',
-      auth: 'password',
+      auth: 'keycloak',
       result: 'success',
       duration: 16,
       ip: '192.0.2.48',
@@ -937,7 +1132,7 @@ export function createSeedDatabase(now = Date.now()): AppDatabase {
       action: 'user.access.revoke',
       summary: ['Revoked access for Leila Moradi (offboarding)', 'دسترسی لیلا مرادی غیرفعال شد'],
       method: 'PATCH',
-      auth: 'password',
+      auth: 'keycloak',
       result: 'success',
       duration: 18,
       ip: '192.0.2.12',
@@ -951,7 +1146,7 @@ export function createSeedDatabase(now = Date.now()): AppDatabase {
       action: 'user.add',
       summary: ['Created build.service@onprem.example', 'حساب build.service@onprem.example ایجاد شد'],
       method: 'POST',
-      auth: 'password',
+      auth: 'keycloak',
       result: 'success',
       duration: 26,
       ip: '192.0.2.12',
@@ -962,125 +1157,51 @@ export function createSeedDatabase(now = Date.now()): AppDatabase {
       actor: 'admin',
       email: 'admin@onprem.example',
       action: 'settings.update',
-      summary: ['Updated API gateway configuration', 'تنظیمات درگاه API به‌روزرسانی شد'],
+      summary: ['Configured Keycloak SSO (realm: enterprise)', 'احراز هویت سازمانی Keycloak (حوزه enterprise) پیکربندی شد'],
       method: 'PATCH',
-      auth: 'password',
+      auth: 'keycloak',
       result: 'success',
       duration: 15,
       ip: '192.0.2.12',
     },
-  ];
-
-  const notifications: NotificationItem[] = [
-    {
-      id: 'notif-1',
-      category: 'health',
-      severity: 'critical',
-      audience: 'admin',
-      title: ['Reserve Pool GPU node is unreachable', 'نود GPU ظرفیت پشتیبان در دسترس نیست'],
-      body: [
-        'Health probe failed on reserve.unreachable.onprem.example. Standby node switched to maintenance mode.',
-        'بررسی سلامت روی reserve.unreachable.onprem.example ناموفق بود. نود پشتیبان به حالت نگهداری رفت.',
-      ],
-      createdAt: now - 14 * MINUTE,
-      read: false,
-      actionLabel: ['Inspect source', 'بررسی منبع'],
-      actionRoute: { page: 'model-detail', id: 'reserve' },
-    },
-    {
-      id: 'notif-2',
-      category: 'quota',
-      severity: 'warning',
-      audience: 'admin',
-      title: ['Nima Rezaei reached daily Cloud Pro cap', 'نیما رضایی به سقف روزانه دسترسی ابری رسید'],
-      body: [
-        'Cloud spend hit $5.08 of the $5.00 daily limit on Cloud Pro. Requests to Claude & GPT-4o are paused until reset.',
-        'مصرف ابری به ۵٫۰۸ دلار از سقف ۵ دلار روزانه در قانون دسترسی ابری حرفه‌ای رسید.',
-      ],
-      createdAt: now - 38 * MINUTE,
-      read: false,
-      actionLabel: ['View user', 'مشاهده کاربر'],
-      actionRoute: { page: 'user-detail', id: 'nima' },
-    },
-    {
-      id: 'notif-3',
-      category: 'schedule',
-      severity: 'info',
-      audience: 'all',
-      title: ['Local Compute schedule window opens Sat 12:00', 'بازه زمانی پردازش محلی GPU شنبه ۱۲:۰۰ فعال می‌شود'],
-      body: [
-        'Recurring access active Nov 10 – Dec 10, 2026 on Sat, Sun & Wed (12:00–16:00 and 18:00–22:00).',
-        'دسترسی تکرارشونده از ۱۹ آبان تا ۱۹ آذر در روزهای شنبه، یکشنبه و چهارشنبه (۱۲–۱۶ و ۱۸–۲۲) فعال است.',
-      ],
-      createdAt: now - 2 * HOUR,
-      read: false,
-      actionLabel: ['Open rule', 'مشاهده قانون'],
-      actionRoute: { page: 'role-detail', id: 'role-local' },
-    },
-    {
-      id: 'notif-4',
-      category: 'quota',
-      severity: 'success',
-      audience: 'admin',
-      title: ['Atlas GPU Cluster capacity calibrated', 'ظرفیت کلاستر GPU اطلس کالیبره شد'],
-      body: [
-        '4× NVIDIA H100 80GB benchmark confirmed 480K tok/hr pool (185 tok/s). Local Compute peak load is healthy at 55%.',
-        'سنجش ۴ کارت H100 ظرفیت ۴۸۰ هزار توکن در ساعت را تأیید کرد. اوج بار پردازش محلی ۵۵٪ و ایمن است.',
-      ],
-      createdAt: now - 4 * HOUR,
-      read: false,
-      actionLabel: ['View hardware', 'مشاهده سخت‌افزار'],
-      actionRoute: { page: 'model-detail', id: 'qwen' },
-    },
-    {
-      id: 'notif-5',
-      category: 'security',
-      severity: 'info',
-      audience: 'user',
-      targetUserId: 'sara',
-      title: ['You are ranked #1 in Local Compute priority queue', 'شما رتبه #۱ در صف اولویت پردازش محلی دارید'],
-      body: [
-        'Your local GPU requests on Qwen & DeepSeek receive highest precedence during concurrent team load.',
-        'درخواست‌های شما روی مدل‌های محلی Qwen و DeepSeek در زمان بار هم‌زمان بالاترین اولویت را دارند.',
-      ],
-      createdAt: now - 5 * HOUR,
-      read: false,
-      actionLabel: ['My Home', 'خانه من'],
-      actionRoute: { page: 'dashboard' },
-    },
-    {
-      id: 'notif-6',
-      category: 'security',
-      severity: 'info',
-      audience: 'all',
-      targetUserId: 'sara',
-      title: ['Personal API key "Claude Code — Laptop" active', 'کلید API شخصی «Claude Code — Laptop» فعال است'],
-      body: [
-        'Bound to Cloud Pro with $5/day spend guard. Rotate anytime from My Keys.',
-        'متصل به دسترسی ابری حرفه‌ای با سقف ۵ دلار در روز. هر زمان از بخش کلیدهای من قابل تعویض است.',
-      ],
-      createdAt: now - 16 * HOUR,
-      read: true,
-      actionLabel: ['Review keys', 'بررسی کلیدها'],
-      actionRoute: { page: 'keys' },
-    },
-    {
-      id: 'notif-7',
-      category: 'system',
-      severity: 'success',
-      audience: 'all',
-      title: ['On Premise AI v1.2 — Material Design 3 live', 'نسخه ۱.۲ با سیستم طراحی Material Design 3 منتشر شد'],
-      body: [
-        'Upgraded tonal surfaces, expressive M3 controls, real-time notifications, and local GPU governance.',
-        'سطوح تونال ارتقایافته، کنترل‌های جدید M3، سامانه اعلان‌های زنده و مدیریت ظرفیت GPU محلی آماده است.',
-      ],
-      createdAt: now - 24 * HOUR,
-      read: true,
-    },
+    ...[
+      ['evt-9', 9 * HOUR, 'sara', 'sara@onprem.example', 'sara', 'session.login', ['Signed in via Keycloak SSO', 'ورود موفق از طریق Keycloak SSO'], 'POST', 'keycloak', 'success', 13, '192.0.2.48'],
+      ['evt-10', 11 * HOUR, 'parham', 'parham@onprem.example', 'parham', 'session.login', ['Signed in via Keycloak SSO', 'ورود موفق از طریق Keycloak SSO'], 'POST', 'keycloak', 'success', 16, '192.0.2.33'],
+      ['evt-11', 14 * HOUR, 'admin', 'admin@onprem.example', 'parham', 'rule.priority', ['Updated member priority tier for Parham Rostami', 'رتبه اولویت پرهام رستمی به‌روزرسانی شد'], 'PATCH', 'keycloak', 'success', 19, '192.0.2.12'],
+      ['evt-12', 16 * HOUR, 'nima', 'nima@onprem.example', 'nima', 'key.update', ['Edited allowed models on nima-cloud API key', 'مدل‌های مجاز کلید nima-cloud ویرایش شد'], 'PATCH', 'oidc', 'success', 22, '192.0.2.51'],
+      ['evt-13', 19 * HOUR, 'roya', 'roya@onprem.example', 'roya', 'session.login', ['Signed in via Keycloak SSO', 'ورود موفق از طریق Keycloak SSO'], 'POST', 'keycloak', 'success', 14, '192.0.2.62'],
+      ['evt-14', 22 * HOUR, 'admin', 'admin@onprem.example', undefined, 'source.update', ['Verified OAuth upstream pool on OpenAI · Codex', 'استخر OAuth در OpenAI · Codex بررسی شد'], 'PATCH', 'keycloak', 'success', 28, '192.0.2.12'],
+      ['evt-15', 25 * HOUR, 'admin', 'admin@onprem.example', 'roya', 'user.update', ['Assigned Roya Nouri to Design Systems group', 'رویا نوری به گروه سیستم طراحی اختصاص یافت'], 'PATCH', 'keycloak', 'success', 17, '192.0.2.12'],
+      ['evt-16', 28 * HOUR, 'navid', 'navid@onprem.example', 'navid', 'session.login', ['Signed in via Password', 'ورود موفق با رمز عبور'], 'POST', 'password', 'success', 18, '192.0.2.74'],
+      ['evt-17', 31 * HOUR, 'admin', 'admin@onprem.example', undefined, 'rule.update', ['Updated daily USD budget on Cloud Pro', 'سقف هزینه روزانه قانون ابری حرفه‌ای به‌روزرسانی شد'], 'PATCH', 'keycloak', 'success', 21, '192.0.2.12'],
+      ['evt-18', 35 * HOUR, 'sara', 'sara@onprem.example', 'sara', 'key.toggle', ['Paused legacy API key sara-local temporarily', 'کلید sara-local به صورت موقت متوقف شد'], 'PATCH', 'keycloak', 'success', 12, '192.0.2.48'],
+      ['evt-19', 38 * HOUR, 'sara', 'sara@onprem.example', 'sara', 'key.toggle', ['Re-enabled API key sara-local', 'کلید sara-local دوباره فعال شد'], 'PATCH', 'keycloak', 'success', 11, '192.0.2.48'],
+      ['evt-20', 42 * HOUR, 'admin', 'admin@onprem.example', undefined, 'source.test', ['Ran capacity test on Lab Inference (2 models)', 'تست ظرفیت استنتاج آزمایشگاه انجام شد (۲ مدل)'], 'POST', 'keycloak', 'success', 35, '192.0.2.12'],
+      ['evt-21', 47 * HOUR, 'leila', 'leila@onprem.example', 'leila', 'session.login', ['Sign-in rejected (account inactive)', 'ورود رد شد (حساب غیرفعال)'], 'POST', 'password', 'denied', 9, '192.0.2.88'],
+      ['evt-22', 52 * HOUR, 'admin', 'admin@onprem.example', undefined, 'group.create', ['Created user group AI Research', 'گروه کاربری پژوهش هوش مصنوعی ایجاد شد'], 'POST', 'keycloak', 'success', 19, '192.0.2.12'],
+      ['evt-23', 58 * HOUR, 'parham', 'parham@onprem.example', 'parham', 'key.add', ['Created API key Engineering Lead · Hybrid', 'کلید API برای تیم مهندسی ساخته شد'], 'POST', 'keycloak', 'success', 17, '192.0.2.33'],
+      ['evt-24', 66 * HOUR, 'admin', 'admin@onprem.example', undefined, 'settings.update', ['Enabled SAML 2.0 metadata discovery endpoint', 'نقطه پایانی فراداده SAML 2.0 فعال شد'], 'PATCH', 'saml', 'success', 24, '192.0.2.12'],
+    ].map(
+      ([id, ago, actor, email, targetUserId, action, summary, method, auth, result, duration, ip]) =>
+        ({
+          id: id as string,
+          time: now - (ago as number),
+          actor: actor as string,
+          email: email as string,
+          targetUserId: targetUserId as string | undefined,
+          action: action as string,
+          summary: summary as [string, string],
+          method: method as AuditEvent['method'],
+          auth: auth as AuditEvent['auth'],
+          result: result as AuditEvent['result'],
+          duration: duration as number,
+          ip: ip as string,
+        }) satisfies AuditEvent
+    ),
   ];
 
   return {
-    version: 4,
+    version: 5,
     groups,
     users,
     sources,
@@ -1089,7 +1210,6 @@ export function createSeedDatabase(now = Date.now()): AppDatabase {
     keys,
     usage,
     audit,
-    notifications,
     attributes: [{ id: 'office', label: 'Office / Location' }],
     settings: {
       siteName: 'On Premise AI',
@@ -1103,14 +1223,15 @@ export function createSeedDatabase(now = Date.now()): AppDatabase {
       fiveHourCapFlag: true,
       registration: false,
       password: true,
-      emailOAuth: false,
+      emailOAuth: true,
       emailDomain: 'onprem.example',
-      emailClient: 'onprem-demo',
-      oidc: false,
-      issuer: 'https://identity.onprem.example',
-      oidcClient: 'onprem-demo',
-      mfa: true,
-      passkeys: true,
+      emailClient: 'onprem-sso',
+      oidc: true,
+      ssoProvider: 'keycloak',
+      keycloakRealm: 'enterprise',
+      issuer: 'https://auth.onprem.example/realms/enterprise',
+      oidcClient: 'onprem-ai-control-plane',
+      samlMetadataUrl: 'https://auth.onprem.example/realms/enterprise/protocol/saml/descriptor',
       session: 24,
       defaultConcurrency: 1,
       defaultRpm: 0,
@@ -1125,14 +1246,6 @@ export function createSeedDatabase(now = Date.now()): AppDatabase {
       sender: 'gateway@onprem.example',
       enableLocalModelsSlot: false,
       enableIsolatedAgentsSlot: false,
-      notificationPrefs: {
-        quota: true,
-        health: true,
-        schedule: true,
-        security: true,
-        system: true,
-        liveToasts: true,
-      },
     },
   };
 }

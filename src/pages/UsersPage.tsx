@@ -1,11 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  Check,
   Columns3,
+  Copy,
   KeyRound,
   Plus,
   Search,
-  ShieldCheck,
   SlidersHorizontal,
   Trash2,
   UserPlus,
@@ -13,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext.tsx';
 import {
+  buildUsersClipboardTsv,
   getActiveRolesForUser,
   getMemberCloudSpend,
   getRoleModels,
@@ -34,7 +36,8 @@ import {
   PageHeader,
   Switch,
 } from '../components/ui/Primitives.tsx';
-import { UserPresenceStatus } from '../components/ui/UserPresenceStatus.tsx';
+import { UserLastActivity, UserPresenceStatus } from '../components/ui/UserPresenceStatus.tsx';
+import { TablePagination, usePagination } from '../components/ui/Pagination.tsx';
 
 type OptionalColumn =
   | 'handle'
@@ -54,6 +57,7 @@ export const UsersPage: React.FC = () => {
     navigate,
     addAudit,
     showToast,
+    copyToClipboard,
     lang,
     latinDigits,
     tr,
@@ -78,11 +82,13 @@ export const UsersPage: React.FC = () => {
   const [formHandle, setFormHandle] = useState('');
   const [formRole, setFormRole] = useState<AccountRole>('user');
   const [formGroupId, setFormGroupId] = useState(db.groups[1]?.id || db.groups[0]?.id || 'grp-eng');
-  const [formMfa, setFormMfa] = useState(true);
   const [formNotes, setFormNotes] = useState('');
   const [formPassword, setFormPassword] = useState('');
   const [formAssignRoleIds, setFormAssignRoleIds] = useState<string[]>([]);
   const [createdCreds, setCreatedCreds] = useState<{ email: string; password: string } | null>(null);
+  const [addingGroupOpen, setAddingGroupOpen] = useState(false);
+  const [newGroupName, setNewGroupName] = useState('');
+  const [newGroupDesc, setNewGroupDesc] = useState('');
 
   // Custom Attributes Drawer
   const [attrOpen, setAttrOpen] = useState(false);
@@ -92,8 +98,10 @@ export const UsersPage: React.FC = () => {
   const [bulkRoleOpen, setBulkRoleOpen] = useState(false);
   const [bulkTargetRoleId, setBulkTargetRoleId] = useState(db.roles[0]?.id || '');
 
-  // Delete confirm
+  // Delete confirm & clipboard copy feedback
   const [deleteTargetIds, setDeleteTargetIds] = useState<string[] | null>(null);
+  const [copiedTable, setCopiedTable] = useState(false);
+  const [copiedRowId, setCopiedRowId] = useState<string | null>(null);
 
   const now = Date.now();
 
@@ -144,6 +152,8 @@ export const UsersPage: React.FC = () => {
     accessRoleFilter,
     now,
   ]);
+
+  const usersPagination = usePagination(filteredUsers);
 
   const toggleUserAccess = (user: User, nextActive: boolean) => {
     if (user.id === currentUser?.id && !nextActive) {
@@ -229,9 +239,8 @@ export const UsersPage: React.FC = () => {
           ledger: [],
           attributes: {},
           notes: formNotes.trim(),
-          mfa: formMfa,
-          passkey: false,
           identity: true,
+          oidcLinked: true,
           created: createdAt,
         },
       ],
@@ -262,6 +271,57 @@ export const UsersPage: React.FC = () => {
     setFormHandle('');
     setFormNotes('');
     setFormAssignRoleIds([]);
+    setAddingGroupOpen(false);
+    setNewGroupName('');
+    setNewGroupDesc('');
+  };
+
+  const handleCreateInlineGroup = () => {
+    const cleanName = newGroupName.trim();
+    if (!cleanName) {
+      showToast(tr('Please enter a group name.', 'لطفاً نام گروه را وارد کنید.'), { problem: true });
+      return;
+    }
+    const exists = db.groups.some((g) => {
+      const names = Array.isArray(g.name) ? g.name : [g.name];
+      return names.some((n) => n.trim().toLowerCase() === cleanName.toLowerCase());
+    });
+    if (exists) {
+      showToast(
+        tr('A group with this name already exists.', 'گروهی با این نام از قبل وجود دارد.'),
+        { problem: true }
+      );
+      return;
+    }
+    const cleanDesc = newGroupDesc.trim();
+    const id = `grp-${Date.now()}`;
+    updateDb((prev) => ({
+      ...prev,
+      groups: [
+        ...prev.groups,
+        {
+          id,
+          name: [cleanName, cleanName],
+          description: [cleanDesc, cleanDesc],
+          created: Date.now(),
+        },
+      ],
+    }));
+    setFormGroupId(id);
+    addAudit(
+      'group.create',
+      [
+        `Created group "${cleanName}" while adding a new user`,
+        `ایجاد گروه «${cleanName}» هنگام افزودن کاربر جدید`,
+      ],
+      { method: 'POST' }
+    );
+    setNewGroupName('');
+    setNewGroupDesc('');
+    setAddingGroupOpen(false);
+    showToast(
+      tr(`Group "${cleanName}" created and selected`, `گروه «${cleanName}» ساخته و انتخاب شد`)
+    );
   };
 
   const handleBulkPause = () => {
@@ -343,6 +403,36 @@ export const UsersPage: React.FC = () => {
   const toggleExtraCol = (col: OptionalColumn) =>
     setExtraCols((prev) => (prev.includes(col) ? prev.filter((c) => c !== col) : [...prev, col]));
 
+  const handleCopyUsersToClipboard = (usersToCopy: User[], singleRowId?: string) => {
+    if (usersToCopy.length === 0) return;
+    const tsv = buildUsersClipboardTsv(db, usersToCopy, {
+      lang,
+      latinDigits,
+      extraCols,
+      now: Date.now(),
+      includeHeader: !singleRowId,
+    });
+    const toastMsg = singleRowId
+      ? tr(
+          `Copied ${loc(usersToCopy[0].name)} to clipboard`,
+          `اطلاعات ${loc(usersToCopy[0].name)} در کلیپ‌بورد کپی شد`
+        )
+      : tr(
+          `Copied ${formatNum(usersToCopy.length, lang, latinDigits)} user(s) to clipboard`,
+          `اطلاعات ${formatNum(usersToCopy.length, lang, latinDigits)} کاربر در کلیپ‌بورد کپی شد`
+        );
+    copyToClipboard(tsv, toastMsg);
+    if (singleRowId) {
+      setCopiedRowId(singleRowId);
+      window.setTimeout(() => {
+        setCopiedRowId((prev) => (prev === singleRowId ? null : prev));
+      }, 1500);
+    } else {
+      setCopiedTable(true);
+      window.setTimeout(() => setCopiedTable(false), 1500);
+    }
+  };
+
   return (
     <div className="space-y-5">
       <PageHeader
@@ -355,6 +445,24 @@ export const UsersPage: React.FC = () => {
           <>
             <button
               type="button"
+              data-testid="copy-users-btn"
+              disabled={filteredUsers.length === 0}
+              onClick={() => handleCopyUsersToClipboard(filteredUsers)}
+              className="m3-btn-outlined inline-flex items-center gap-1.5 px-3.5 py-2 text-xs disabled:opacity-45"
+            >
+              {copiedTable ? (
+                <Check className="h-3.5 w-3.5 text-[var(--m3-success)]" />
+              ) : (
+                <Copy className="h-3.5 w-3.5" />
+              )}
+              <span>
+                {copiedTable
+                  ? tr('Copied', 'کپی شد')
+                  : tr('Copy Data', 'کپی اطلاعات')}
+              </span>
+            </button>
+            <button
+              type="button"
               onClick={() => setAttrOpen(true)}
               className="m3-btn-outlined inline-flex items-center gap-1.5 px-3.5 py-2 text-xs"
             >
@@ -365,6 +473,9 @@ export const UsersPage: React.FC = () => {
               type="button"
               onClick={() => {
                 setCreatedCreds(null);
+                setAddingGroupOpen(false);
+                setNewGroupName('');
+                setNewGroupDesc('');
                 generateTempPassword();
                 setCreateOpen(true);
               }}
@@ -411,10 +522,10 @@ export const UsersPage: React.FC = () => {
           <select
             value={roleFilter}
             onChange={(e) => setRoleFilter(e.target.value as 'all' | AccountRole)}
-            aria-label={tr('Filter by account rule', 'فیلتر سطح کاربری')}
+            aria-label={tr('Filter by user role', 'فیلتر نقش کاربری')}
             className="rounded-full border border-[var(--m3-outline-subtle)] bg-[var(--m3-surface-low)] px-3.5 py-2 text-xs outline-none focus:border-[var(--m3-primary)]"
           >
-            <option value="all">{tr('All Account Rules', 'همه سطوح')}</option>
+            <option value="all">{tr('All User Roles', 'همه نقش‌های کاربری')}</option>
             <option value="admin">{loc(ACCOUNT_ROLE_LABELS.admin)}</option>
             <option value="manager">{loc(ACCOUNT_ROLE_LABELS.manager)}</option>
             <option value="user">{loc(ACCOUNT_ROLE_LABELS.user)}</option>
@@ -495,6 +606,18 @@ export const UsersPage: React.FC = () => {
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
+                onClick={() =>
+                  handleCopyUsersToClipboard(
+                    filteredUsers.filter((u) => selectedIds.includes(u.id))
+                  )
+                }
+                className="inline-flex items-center gap-1 rounded-lg bg-[var(--m3-surface)] px-2.5 py-1 font-medium text-[var(--m3-text)] hover:border-[var(--m3-primary)]"
+              >
+                <Copy className="h-3 w-3" />
+                <span>{tr('Copy Selected', 'کپی انتخاب‌شده‌ها')}</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => setBulkRoleOpen(true)}
                 className="rounded-lg bg-[var(--m3-surface)] px-2.5 py-1 font-medium text-[var(--m3-text)] hover:border-[var(--m3-primary)]"
               >
@@ -546,11 +669,16 @@ export const UsersPage: React.FC = () => {
                     />
                   </th>
                   <th className="px-3 py-3 text-start">{tr('User', 'کاربر')}</th>
-                  <th className="px-3 py-3 text-start">{tr('Status & Activity', 'وضعیت و آخرین فعالیت')}</th>
+                  <th className="px-3 py-3 text-start">{tr('Status', 'وضعیت')}</th>
+                  <th
+                    data-testid="users-col-last-activity"
+                    className="px-3 py-3 text-start whitespace-nowrap"
+                  >
+                    {tr('Last Activity', 'آخرین فعالیت')}
+                  </th>
                   <th className="px-3 py-3 text-start">{tr('Group', 'گروه')}</th>
-                  <th className="px-3 py-3 text-start">{tr('Account Rule', 'سطح')}</th>
+                  <th className="px-3 py-3 text-start">{tr('User Role', 'نقش کاربری')}</th>
                   <th className="px-3 py-3 text-start">{tr('AI Rules', 'قوانین AI')}</th>
-                  <th className="px-3 py-3 text-start">{tr('2FA', 'دومرحله‌ای')}</th>
                   {extraCols.includes('handle') && <th className="px-3 py-3 text-start">{tr('Username', 'نام کاربری')}</th>}
                   {extraCols.includes('concurrency') && <th className="px-3 py-3 text-end">{tr('Concurrency', 'هم‌زمانی')}</th>}
                   {extraCols.includes('rpm') && <th className="px-3 py-3 text-end">RPM</th>}
@@ -563,7 +691,7 @@ export const UsersPage: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--m3-outline-subtle)]">
-                {filteredUsers.map((user) => {
+                {usersPagination.items.map((user) => {
                   const group = db.groups.find((g) => g.id === user.groupId);
                   const activeRoles = getActiveRolesForUser(db, user.id, now);
                   const atCap = activeRoles.some(
@@ -625,13 +753,22 @@ export const UsersPage: React.FC = () => {
                         </div>
                       </td>
 
-                      {/* Real-Time Status Indicator (Online/Offline badge + live last activity timestamp) */}
+                      {/* Online / Offline Status Badge */}
                       <td className="px-3 py-3 whitespace-nowrap">
                         <UserPresenceStatus
                           online={user.online}
                           active={user.active}
                           lastActivity={user.lastActivity}
-                          variant="stacked"
+                          variant="badge"
+                        />
+                      </td>
+
+                      {/* Dedicated Last Activity Column */}
+                      <td className="px-3 py-3 whitespace-nowrap">
+                        <UserLastActivity
+                          lastActivity={user.lastActivity}
+                          online={user.online}
+                          active={user.active}
                         />
                       </td>
 
@@ -647,7 +784,7 @@ export const UsersPage: React.FC = () => {
                         </span>
                       </td>
 
-                      {/* Assigned AI Roles */}
+                      {/* Assigned AI Roles (rules only, no model names or counts) */}
                       <td className="px-3 py-3">
                         {user.role === 'admin' ? (
                           <span className="text-[var(--m3-text-muted)]">
@@ -656,31 +793,11 @@ export const UsersPage: React.FC = () => {
                         ) : activeRoles.length > 0 ? (
                           <div className="flex flex-wrap items-center gap-1 text-[11.5px] text-[var(--m3-text)]">
                             <span>{activeRoles.map((r) => loc(r.name)).join(' · ')}</span>
-                            <span className="text-[var(--m3-text-muted)]">
-                              ({formatNum(
-                                new Set(activeRoles.flatMap((r) => getRoleModels(db, r))).size,
-                                lang,
-                                latinDigits
-                              )}{' '}
-                              {tr('models', 'مدل')})
-                            </span>
                           </div>
                         ) : (
                           <span className="text-[var(--m3-text-muted)]">
                             {tr('None assigned', 'بدون قانون')}
                           </span>
-                        )}
-                      </td>
-
-                      {/* 2FA */}
-                      <td className="px-3 py-3 whitespace-nowrap">
-                        {user.mfa ? (
-                          <span className="inline-flex items-center gap-1 font-medium text-[var(--m3-success)]">
-                            <ShieldCheck className="h-3.5 w-3.5" />
-                            {tr('Enabled', 'فعال')}
-                          </span>
-                        ) : (
-                          <span className="text-[var(--m3-text-muted)]">{tr('Off', 'خاموش')}</span>
                         )}
                       </td>
 
@@ -725,12 +842,28 @@ export const UsersPage: React.FC = () => {
                         </td>
                       )}
 
-                      {/* Master Access Revoke / Enable Toggle Switch */}
+                      {/* Master Access Toggle Switch + Copy Row Data */}
                       <td
-                        className="px-4 py-3 text-end"
+                        className="px-4 py-3 text-end whitespace-nowrap"
                         onClick={(e) => e.stopPropagation()}
                       >
                         <div className="inline-flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => handleCopyUsersToClipboard([user], user.id)}
+                            aria-label={tr(
+                              `Copy row data for ${loc(user.name)}`,
+                              `کپی اطلاعات ${loc(user.name)}`
+                            )}
+                            title={tr('Copy user data to clipboard', 'کپی اطلاعات کاربر در کلیپ‌بورد')}
+                            className="rounded-lg p-1.5 text-[var(--m3-text-muted)] transition-colors hover:bg-[var(--m3-surface-high)] hover:text-[var(--m3-primary)]"
+                          >
+                            {copiedRowId === user.id ? (
+                              <Check className="h-3.5 w-3.5 text-[var(--m3-success)]" />
+                            ) : (
+                              <Copy className="h-3.5 w-3.5" />
+                            )}
+                          </button>
                           <span
                             className={`text-[11px] font-medium ${
                               user.active
@@ -759,6 +892,15 @@ export const UsersPage: React.FC = () => {
             </table>
           </div>
         )}
+        <TablePagination
+          page={usersPagination.page}
+          totalPages={usersPagination.totalPages}
+          totalItems={usersPagination.totalItems}
+          startIndex={usersPagination.startIndex}
+          endIndex={usersPagination.endIndex}
+          pageSize={usersPagination.pageSize}
+          onPageChange={usersPagination.setPage}
+        />
       </div>
 
       {/* Add User Drawer */}
@@ -767,8 +909,8 @@ export const UsersPage: React.FC = () => {
         onClose={() => setCreateOpen(false)}
         title={tr('Add New User', 'افزودن کاربر جدید')}
         subtitle={tr(
-          'Assign group, account rule, 2FA policy, and initial AI rules.',
-          'تعیین گروه، سطح حساب، احراز دومرحله‌ای و قوانین اولیه هوش مصنوعی.'
+          'Assign group, user role, and initial AI rules.',
+          'تعیین گروه، نقش کاربری و قوانین اولیه هوش مصنوعی.'
         )}
       >
         {createdCreds ? (
@@ -829,10 +971,22 @@ export const UsersPage: React.FC = () => {
 
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <label className="mb-1 block text-xs font-medium text-[var(--m3-text-secondary)]">
-                  {tr('Group', 'گروه')}
-                </label>
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <label className="block text-xs font-medium text-[var(--m3-text-secondary)]">
+                    {tr('Group', 'گروه')}
+                  </label>
+                  <button
+                    type="button"
+                    data-testid="add-user-new-group-toggle"
+                    onClick={() => setAddingGroupOpen((v) => !v)}
+                    className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[var(--m3-primary)] hover:underline"
+                  >
+                    {!addingGroupOpen && <Plus className="h-3 w-3" />}
+                    <span>{addingGroupOpen ? tr('Close', 'بستن') : tr('New Group', 'گروه جدید')}</span>
+                  </button>
+                </div>
                 <select
+                  data-testid="add-user-group-select"
                   value={formGroupId}
                   onChange={(e) => setFormGroupId(e.target.value)}
                   className="w-full rounded-xl border border-[var(--m3-outline)] bg-[var(--m3-surface-low)] px-3 py-2 text-xs outline-none focus:border-[var(--m3-primary)]"
@@ -846,7 +1000,7 @@ export const UsersPage: React.FC = () => {
               </div>
               <div>
                 <label className="mb-1 block text-xs font-medium text-[var(--m3-text-secondary)]">
-                  {tr('Account Rule', 'سطح دسترسی')}
+                  {tr('User Role', 'نقش کاربری')}
                 </label>
                 <select
                   value={formRole}
@@ -859,6 +1013,84 @@ export const UsersPage: React.FC = () => {
                 </select>
               </div>
             </div>
+
+            {addingGroupOpen && (
+              <div
+                data-testid="add-user-new-group-panel"
+                className="space-y-2.5 rounded-2xl border border-[var(--m3-primary)]/30 bg-[var(--m3-surface-low)] p-3.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-[var(--m3-text)]">
+                    {tr('Create New Group', 'ایجاد گروه جدید')}
+                  </span>
+                  <span className="text-[11px] text-[var(--m3-text-muted)]">
+                    {tr('Will be selected automatically', 'به‌صورت خودکار انتخاب می‌شود')}
+                  </span>
+                </div>
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-[var(--m3-text-secondary)]">
+                      {tr('Group Name', 'نام گروه')}
+                    </label>
+                    <input
+                      type="text"
+                      data-testid="add-user-new-group-name"
+                      value={newGroupName}
+                      onChange={(e) => setNewGroupName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleCreateInlineGroup();
+                        }
+                      }}
+                      placeholder={tr('e.g. Security Engineering', 'مثلاً مهندسی امنیت')}
+                      className="w-full rounded-xl border border-[var(--m3-outline)] bg-[var(--m3-surface)] px-3 py-1.5 text-xs outline-none focus:border-[var(--m3-primary)]"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-[var(--m3-text-secondary)]">
+                      {tr('Description (optional)', 'توضیح کوتاه (اختیاری)')}
+                    </label>
+                    <input
+                      type="text"
+                      data-testid="add-user-new-group-desc"
+                      value={newGroupDesc}
+                      onChange={(e) => setNewGroupDesc(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleCreateInlineGroup();
+                        }
+                      }}
+                      placeholder={tr('Short team description', 'توضیح کوتاه درباره تیم')}
+                      className="w-full rounded-xl border border-[var(--m3-outline)] bg-[var(--m3-surface)] px-3 py-1.5 text-xs outline-none focus:border-[var(--m3-primary)]"
+                    />
+                  </div>
+                </div>
+                <div className="flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAddingGroupOpen(false);
+                      setNewGroupName('');
+                      setNewGroupDesc('');
+                    }}
+                    className="rounded-lg px-2.5 py-1 text-[11px] font-medium text-[var(--m3-text-secondary)] hover:bg-[var(--m3-surface)]"
+                  >
+                    {tr('Cancel', 'انصراف')}
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="add-user-create-group-btn"
+                    onClick={handleCreateInlineGroup}
+                    className="inline-flex items-center gap-1 rounded-lg bg-[var(--m3-primary)] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[var(--m3-primary-hover)]"
+                  >
+                    <Plus className="h-3 w-3" />
+                    <span>{tr('Create & Select', 'ایجاد و انتخاب')}</span>
+                  </button>
+                </div>
+              </div>
+            )}
 
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
@@ -898,17 +1130,6 @@ export const UsersPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="flex items-center justify-between rounded-xl border border-[var(--m3-outline-subtle)] bg-[var(--m3-surface-low)] px-3.5 py-2.5">
-              <div>
-                <div className="text-xs font-medium text-[var(--m3-text)]">
-                  {tr('Two-Factor Authentication (2FA)', 'احراز هویت دومرحله‌ای (2FA)')}
-                </div>
-                <div className="text-[11px] text-[var(--m3-text-muted)]">
-                  {tr('Require authenticator code on sign-in', 'الزام کد تایید هنگام ورود')}
-                </div>
-              </div>
-              <Switch checked={formMfa} onChange={setFormMfa} />
-            </div>
 
             <div>
               <div className="mb-1.5 text-xs font-medium text-[var(--m3-text-secondary)]">

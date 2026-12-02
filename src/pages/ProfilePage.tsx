@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { KeyRound, ShieldCheck } from 'lucide-react';
+import { Building2, Lock } from 'lucide-react';
 import { useApp } from '../context/AppContext.tsx';
 import { ACCOUNT_ROLE_LABELS } from '../domain/i18n.ts';
 import { PageHeader, Switch } from '../components/ui/Primitives.tsx';
@@ -9,24 +9,25 @@ export const ProfilePage: React.FC = () => {
     db,
     updateDb,
     currentUser,
-    latinDigits,
-    setLatinDigits,
     addAudit,
     showToast,
     lang,
+    latinDigits,
+    setLatinDigits,
     tr,
     loc,
   } = useApp();
 
   const [displayName, setDisplayName] = useState(currentUser ? loc(currentUser.name) : '');
-  const [newPassword, setNewPassword] = useState('');
+  const [curPw, setCurPw] = useState('');
+  const [newPw, setNewPw] = useState('');
 
   if (!currentUser) return null;
-
   const group = db.groups.find((g) => g.id === currentUser.groupId);
 
-  const handleSaveProfile = (e: React.FormEvent) => {
+  const handleSaveName = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!displayName.trim()) return;
     updateDb((prev) => ({
       ...prev,
       users: prev.users.map((u) =>
@@ -35,20 +36,24 @@ export const ProfilePage: React.FC = () => {
               ...u,
               name: Array.isArray(u.name)
                 ? lang === 'fa'
-                  ? [u.name[0], displayName.trim() || u.name[1]]
-                  : [displayName.trim() || u.name[0], u.name[1]]
-                : displayName.trim() || u.name,
+                  ? [u.name[0], displayName.trim()]
+                  : [displayName.trim(), u.name[1]]
+                : displayName.trim(),
             }
           : u
       ),
     }));
-    showToast(tr('Profile updated', 'پروفایل ذخیره شد'));
+    showToast(tr('Profile updated', 'پروفایل به‌روزرسانی شد'));
   };
 
   const handleChangePassword = (e: React.FormEvent) => {
     e.preventDefault();
-    if (newPassword.length < 8) {
-      showToast(tr('Password must be at least 8 characters.', 'رمز عبور باید حداقل ۸ کاراکتر باشد.'), {
+    if (curPw !== currentUser.password) {
+      showToast(tr('Current password is incorrect.', 'رمز عبور فعلی اشتباه است.'), { problem: true });
+      return;
+    }
+    if (newPw.length < 8) {
+      showToast(tr('New password must be at least 8 characters.', 'رمز جدید باید حداقل ۸ کاراکتر باشد.'), {
         problem: true,
       });
       return;
@@ -56,28 +61,30 @@ export const ProfilePage: React.FC = () => {
     updateDb((prev) => ({
       ...prev,
       users: prev.users.map((u) =>
-        u.id === currentUser.id ? { ...u, password: newPassword } : u
+        u.id === currentUser.id ? { ...u, password: newPw } : u
       ),
     }));
-    addAudit('profile.password', [`Updated account password`, `تغییر رمز عبور حساب`], {
+    addAudit('profile.password', ['Changed account password', 'تغییر رمز عبور حساب'], {
       targetUserId: currentUser.id,
     });
-    setNewPassword('');
-    showToast(tr('Password updated', 'رمز عبور با موفقیت تغییر یافت'));
+    setCurPw('');
+    setNewPw('');
+    showToast(tr('Password changed successfully', 'رمز عبور با موفقیت تغییر یافت'));
   };
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <PageHeader
-        title={tr('My Account', 'حساب کاربری من')}
+        title={tr('My Account', 'حساب من')}
         subtitle={`${currentUser.email} · ${loc(ACCOUNT_ROLE_LABELS[currentUser.role])} · ${loc(group?.name)}`}
       />
 
+      {/* Profile Identity */}
       <form
-        onSubmit={handleSaveProfile}
-        className="rounded-2xl border border-[var(--m3-outline-subtle)] bg-[var(--m3-surface)] p-6 space-y-4"
+        onSubmit={handleSaveName}
+        className="m3-card p-6 space-y-4"
       >
-        <h2 className="text-sm font-semibold">{tr('Profile & Display Preferences', 'پروفایل و نمایش')}</h2>
+        <h2 className="text-sm font-semibold">{tr('Profile & Display', 'پروفایل و نمایش')}</h2>
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <label className="mb-1 block text-xs text-[var(--m3-text-secondary)]">
@@ -95,100 +102,94 @@ export const ProfilePage: React.FC = () => {
               {tr('Assigned Group', 'گروه سازمانی')}
             </label>
             <div className="rounded-xl border border-[var(--m3-outline-subtle)] bg-[var(--m3-surface-low)] px-3 py-2 text-xs text-[var(--m3-text-secondary)]">
-              {loc(group?.name)}
+              {loc(group?.name) || '–'}
             </div>
           </div>
         </div>
 
-        <div className="flex items-center justify-between rounded-xl border border-[var(--m3-outline-subtle)] bg-[var(--m3-surface-low)] p-3.5 text-xs">
-          <div>
-            <div className="font-semibold">{tr('Use Latin digits (123) in Persian UI', 'نمایش اعداد لاتین (123) در رابط فارسی')}</div>
-            <div className="text-[11px] text-[var(--m3-text-muted)]">
-              {tr('Applies to tables, currency, and charts when viewing in Persian.', 'برای جداول، مبالغ دلاری و نمودارها در حالت فارسی اعمال می‌شود.')}
-            </div>
+        {lang === 'fa' && (
+          <div className="flex items-center justify-between rounded-xl border border-[var(--m3-outline-subtle)] bg-[var(--m3-surface-low)] px-3.5 py-2.5 text-xs">
+            <span>{tr('Use Latin digits (0-9) in Persian UI', 'نمایش اعداد لاتین (0-9) در رابط فارسی')}</span>
+            <Switch checked={latinDigits} onChange={setLatinDigits} />
           </div>
-          <Switch checked={latinDigits} onChange={setLatinDigits} />
-        </div>
+        )}
 
         <button
           type="submit"
-          className="rounded-xl bg-[var(--m3-primary)] px-4 py-2 text-xs font-semibold text-white"
+          className="m3-btn-filled px-4 py-2 text-xs font-semibold"
         >
-          {tr('Save profile', 'ذخیره پروفایل')}
+          {tr('Save Profile', 'ذخیره پروفایل')}
         </button>
       </form>
 
-      <div className="rounded-2xl border border-[var(--m3-outline-subtle)] bg-[var(--m3-surface)] p-6 space-y-4">
-        <h2 className="text-sm font-semibold">{tr('Security & Sign-In Methods', 'امنیت و روش‌های ورود')}</h2>
-
-        <div className="flex items-center justify-between rounded-xl border border-[var(--m3-outline-subtle)] p-3.5 text-xs">
-          <div className="flex items-center gap-2.5">
-            <ShieldCheck className="h-4 w-4 text-[var(--m3-primary)]" />
+      {/* Organizational SSO Status */}
+      <div className="m3-card p-6 space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <Building2 className="h-4 w-4 text-[var(--m3-primary)]" />
             <div>
-              <div className="font-semibold">{tr('Two-Factor Authentication (2FA)', 'احراز هویت دومرحله‌ای')}</div>
-              <div className="text-[11px] text-[var(--m3-text-muted)]">
-                {tr('Protect your account with TOTP codes', 'محافظت از حساب با کدهای یک‌بارمصرف')}
+              <div className="text-xs font-semibold">
+                {tr('Organizational Single Sign-On (SSO)', 'ورود سازمانی یکپارچه (SSO)')}
+              </div>
+              <div className="text-[11px] text-[var(--m3-text-muted)] ltr-isolate">
+                {db.settings.issuer || 'https://sso.onprem.example'} · {currentUser.email}
               </div>
             </div>
           </div>
-          <Switch
-            checked={currentUser.mfa}
-            onChange={(next) => {
-              updateDb((prev) => ({
-                ...prev,
-                users: prev.users.map((u) => (u.id === currentUser.id ? { ...u, mfa: next } : u)),
-              }));
-              showToast(next ? tr('2FA enabled', '2FA فعال شد') : tr('2FA disabled', '2FA غیرفعال شد'));
-            }}
-          />
+          <span
+            className={`text-xs font-semibold ${
+              currentUser.oidcLinked !== false ? 'text-[var(--m3-success)]' : 'text-[var(--m3-text-muted)]'
+            }`}
+          >
+            {currentUser.oidcLinked !== false ? tr('Connected', 'متصل') : tr('Local account', 'حساب محلی')}
+          </span>
         </div>
+      </div>
 
-        <div className="flex items-center justify-between rounded-xl border border-[var(--m3-outline-subtle)] p-3.5 text-xs">
-          <div className="flex items-center gap-2.5">
-            <KeyRound className="h-4 w-4 text-[var(--m3-primary)]" />
-            <div>
-              <div className="font-semibold">{tr('Passkey / Biometrics', 'کلید عبور Passkey')}</div>
-              <div className="text-[11px] text-[var(--m3-text-muted)]">
-                {tr('Sign in faster with Touch ID or security key', 'ورود سریع‌تر با اثر انگشت یا کلید امنیتی')}
-              </div>
-            </div>
-          </div>
-          <Switch
-            checked={currentUser.passkey}
-            onChange={(next) => {
-              updateDb((prev) => ({
-                ...prev,
-                users: prev.users.map((u) =>
-                  u.id === currentUser.id ? { ...u, passkey: next } : u
-                ),
-              }));
-              showToast(tr('Passkey preference updated', 'تنظیم کلید عبور ذخیره شد'));
-            }}
-          />
+      {/* Password Update */}
+      <form
+        onSubmit={handleChangePassword}
+        className="m3-card p-6 space-y-4"
+      >
+        <div className="flex items-center gap-2 text-sm font-semibold">
+          <Lock className="h-4 w-4 text-[var(--m3-primary)]" />
+          <span>{tr('Change Password', 'تغییر رمز عبور')}</span>
         </div>
-
-        <form onSubmit={handleChangePassword} className="flex flex-wrap items-end gap-2 pt-2">
-          <div className="flex-1 min-w-[200px]">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
             <label className="mb-1 block text-xs text-[var(--m3-text-secondary)]">
-              {tr('Change Password', 'تغییر رمز عبور')}
+              {tr('Current Password', 'رمز عبور فعلی')}
             </label>
             <input
               type="password"
               dir="ltr"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              placeholder={tr('Minimum 8 characters', 'حداقل ۸ کاراکتر')}
-              className="w-full rounded-xl border border-[var(--m3-outline)] bg-[var(--m3-surface-low)] px-3 py-2 font-mono text-xs"
+              required
+              value={curPw}
+              onChange={(e) => setCurPw(e.target.value)}
+              className="w-full rounded-xl border border-[var(--m3-outline)] bg-[var(--m3-surface-low)] px-3 py-2 text-xs"
             />
           </div>
-          <button
-            type="submit"
-            className="rounded-xl border border-[var(--m3-outline)] px-4 py-2 text-xs font-semibold hover:border-[var(--m3-primary)]"
-          >
-            {tr('Update Password', 'تغییر رمز')}
-          </button>
-        </form>
-      </div>
+          <div>
+            <label className="mb-1 block text-xs text-[var(--m3-text-secondary)]">
+              {tr('New Password', 'رمز عبور جدید')}
+            </label>
+            <input
+              type="password"
+              dir="ltr"
+              required
+              value={newPw}
+              onChange={(e) => setNewPw(e.target.value)}
+              className="w-full rounded-xl border border-[var(--m3-outline)] bg-[var(--m3-surface-low)] px-3 py-2 text-xs"
+            />
+          </div>
+        </div>
+        <button
+          type="submit"
+          className="m3-btn-tonal px-4 py-2 text-xs font-semibold"
+        >
+          {tr('Update Password', 'تغییر رمز عبور')}
+        </button>
+      </form>
     </div>
   );
 };
